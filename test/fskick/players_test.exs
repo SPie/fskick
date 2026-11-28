@@ -3,6 +3,7 @@ defmodule Fskick.PlayersTest do
 
   alias Fskick.Games
   alias Fskick.Games.PlayerResult
+  alias Fskick.Games.PlayerStats
   alias Fskick.Players
   alias Fskick.Players.Player
   alias Fskick.Players.PlayerStat
@@ -59,6 +60,47 @@ defmodule Fskick.PlayersTest do
       assert {:ok, _} = Players.create_player("Alice")
       changeset = Players.change_new_player(%{"name" => "Alice"})
       assert "has already been taken" in errors_on(changeset).name
+    end
+  end
+
+  describe "list_player_stats/1" do
+    setup do
+      unique = System.unique_integer([:positive])
+      {:ok, season} = Seasons.create_season("season-#{unique}")
+      {:ok, _} = Seasons.activate_season(season.name)
+      {:ok, winner} = Players.create_player("Winner-#{unique}")
+      {:ok, loser} = Players.create_player("Loser-#{unique}")
+      {:ok, newbie} = Players.create_player("Newbie-#{unique}")
+
+      # loser plays but never wins, so it ties newbie on points, wins and ratio
+      create_game!([winner], [loser], :team_a_won, ~U[2026-03-01 12:00:00.000000Z])
+      await_player_stats_games(2)
+
+      %{season: season, winner: winner, loser: loser, newbie: newbie}
+    end
+
+    test "includes players without games, with zeros", %{newbie: newbie} do
+      assert %PlayerStat{games: 0, wins: 0, points: +0.0} =
+               Enum.find(Players.list_player_stats(), &(&1.player_id == newbie.id))
+    end
+
+    for sort <- [:points, :wins, :games, :win_ratio] do
+      test "ranks players without games last when sorting by #{sort}", %{newbie: newbie} do
+        stats = Players.list_player_stats(sort: unquote(sort))
+        {others, [last]} = Enum.split(stats, -1)
+
+        assert last.player_id == newbie.id
+        assert Enum.all?(others, &(&1.position < last.position))
+      end
+    end
+
+    test "season stats still only list players with games in that season", %{
+      season: season,
+      newbie: newbie
+    } do
+      stats = Players.list_player_stats(season_id: season.id)
+      assert length(stats) == 2
+      refute Enum.any?(stats, &(&1.player_id == newbie.id))
     end
   end
 
@@ -506,6 +548,24 @@ defmodule Fskick.PlayersTest do
       })
 
     command
+  end
+
+  defp await_player_stats_games(expected, timeout \\ 5_000) do
+    deadline = System.monotonic_time(:millisecond) + timeout
+    do_await_player_stats_games(expected, deadline)
+  end
+
+  defp do_await_player_stats_games(expected, deadline) do
+    if (Repo.aggregate(PlayerStats, :sum, :games) || 0) >= expected do
+      :ok
+    else
+      if System.monotonic_time(:millisecond) >= deadline do
+        flunk("PlayerStats projector did not catch up: expected at least #{expected} games")
+      else
+        Process.sleep(25)
+        do_await_player_stats_games(expected, deadline)
+      end
+    end
   end
 
   defp await_results(expected, timeout \\ 5_000) do

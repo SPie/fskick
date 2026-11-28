@@ -67,8 +67,9 @@ defmodule Fskick.Players do
   end
 
   @doc """
-  Returns a ranked list of `%Fskick.Players.PlayerStat{}` rows for every
-  player who has played at least one game.
+  Returns a ranked list of `%Fskick.Players.PlayerStat{}` rows: every
+  player for the all-time list, or every player who played in the season
+  when `:season_id` is given.
 
   Derivations:
   - `points = wins * 3 / max(games, div(max_games_across_players, 2))`
@@ -81,14 +82,16 @@ defmodule Fskick.Players do
   ## Options
 
   - `:sort` — one of `#{inspect(@valid_sorts)}`. Defaults to `:points`.
-    Sort is descending; `:games` is used as a tiebreaker. Players sharing
-    the primary sort value share a position.
+    Sort is descending; `:games` is the tiebreaker (`:wins` when sorting
+    by `:games`). Players sharing the primary sort value share a position.
+    Players without games always rank last, sharing one position.
   - `:season_id` — when present, scopes the stats to a single season:
     rows come from `Fskick.Games.PlayerStats` filtered to that season,
     and `games_ratio` is `games / season_total_games`. When omitted,
     rows are aggregated across all seasons via `GROUP BY player_id` and
     `games_ratio` is `games / all_time_total_games`. Defaults to
-    all-time.
+    all-time. The all-time list includes every player: players without
+    games appear with zeros and rank last for every sort.
   """
   def list_player_stats(opts \\ []) do
     sort = Keyword.get(opts, :sort, :points)
@@ -217,15 +220,15 @@ defmodule Fskick.Players do
 
   defp load_all_time_rows() do
     Repo.all(
-      from s in PlayerStats,
-        join: p in Player,
-        on: p.id == s.player_id,
-        group_by: [s.player_id, p.name],
+      from p in Player,
+        left_join: s in PlayerStats,
+        on: s.player_id == p.id,
+        group_by: [p.id, p.name],
         select: %{
-          player_id: s.player_id,
+          player_id: p.id,
           name: p.name,
-          wins: type(sum(s.wins), :integer),
-          games: type(sum(s.games), :integer)
+          wins: type(coalesce(sum(s.wins), 0), :integer),
+          games: type(coalesce(sum(s.games), 0), :integer)
         }
     )
   end
@@ -336,15 +339,19 @@ defmodule Fskick.Players do
   defp ratio(_num, 0), do: 0
   defp ratio(num, denom), do: num / denom * 100
 
-  defp sort_key(stat, :points), do: {stat.points, stat.games}
-  defp sort_key(stat, :wins), do: {stat.wins, stat.games}
-  defp sort_key(stat, :games), do: {stat.games, stat.wins}
-  defp sort_key(stat, :win_ratio), do: {stat.win_ratio, stat.games}
+  # The leading `played?/1` flag ranks players without games below everyone
+  # else, whatever the sort, and gives them their own shared position.
+  defp sort_key(stat, :points), do: {played?(stat), stat.points, stat.games}
+  defp sort_key(stat, :wins), do: {played?(stat), stat.wins, stat.games}
+  defp sort_key(stat, :games), do: {played?(stat), stat.games, stat.wins}
+  defp sort_key(stat, :win_ratio), do: {played?(stat), stat.win_ratio, stat.games}
 
-  defp position_value(stat, :points), do: stat.points
-  defp position_value(stat, :wins), do: stat.wins
-  defp position_value(stat, :games), do: stat.games
-  defp position_value(stat, :win_ratio), do: stat.win_ratio
+  defp position_value(stat, :points), do: {played?(stat), stat.points}
+  defp position_value(stat, :wins), do: {played?(stat), stat.wins}
+  defp position_value(stat, :games), do: {played?(stat), stat.games}
+  defp position_value(stat, :win_ratio), do: {played?(stat), stat.win_ratio}
+
+  defp played?(stat), do: stat.games > 0
 
   defp assign_positions(sorted, sort) do
     {result, _acc} =

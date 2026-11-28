@@ -13,6 +13,12 @@ defmodule FskickWeb.PlayersLiveTest do
     assert html =~ "Win Ratio"
   end
 
+  test "lists players who have not played a game yet", %{conn: conn} do
+    {:ok, player} = Fskick.Players.create_player("Newbie")
+    {:ok, view, _html} = live(conn, ~p"/players")
+    assert has_element?(view, "a[href='/players/#{player.id}']", "Newbie")
+  end
+
   describe "new player link" do
     test "is hidden from anonymous visitors", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/players")
