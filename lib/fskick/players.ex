@@ -8,15 +8,21 @@ defmodule Fskick.Players do
   import Ecto.Query, only: [from: 2, select_merge: 3]
 
   alias Fskick.App
+  alias Fskick.CQRS.Dispatch
   alias Fskick.CQRS.Projection
   alias Fskick.Games
   alias Fskick.Games.PlayerResult
   alias Fskick.Games.PlayerStats
+  alias Fskick.Players.Commands.ChangePlayer
   alias Fskick.Players.Commands.CreatePlayer
   alias Fskick.Players.Commands.RenamePlayer
   alias Fskick.Players.Player
+  alias Fskick.Players.PlayerForm
   alias Fskick.Players.PlayerStat
   alias Fskick.Repo
+  alias Fskick.Users.Commands.ChangeUser
+  alias Fskick.Users.Scope
+  alias Fskick.Users.User
 
   @valid_sorts [:points, :wins, :games, :win_ratio]
 
@@ -55,6 +61,59 @@ defmodule Fskick.Players do
     Projection.await(Player, player_id, match: &(&1.name == name))
   end
 
+  ## Editing
+
+  @doc "A changeset for the player edit form, for use with `to_form/2`."
+  def change_player(%Player{} = player, attrs \\ %{}) do
+    PlayerForm.changeset(player, attrs)
+  end
+
+  @doc """
+  The player edit form with the errors a submission would get, marked for
+  display. Dispatches nothing. `player` must have `:user` preloaded.
+  """
+  def validate_player_form(%Scope{user: %{id: actor_id}}, %Player{} = player, attrs) do
+    PlayerForm.validate(player, attrs, actor_id)
+  end
+
+  @doc """
+  Change a player's name and, when the player has a user, that user's email,
+  on behalf of the user in `scope`. Emits `PlayerChanged` / `UserChanged`, each
+  recording who made the change.
+
+  Any logged-in user may edit any player, including another user's login
+  email. Together with password reset that allows an account takeover; this
+  is accepted until roles exist.
+
+  The player is reloaded first, so the submission is compared with the stored
+  values and only what changed is dispatched. Everything is validated before
+  anything is dispatched, and all commands are dispatched before any
+  projection is awaited. The changes span two aggregates and are not atomic;
+  repeating the update is safe, because changes already applied no longer
+  count as changes.
+
+  Returns `{:ok, %Player{}}` (with `:user` preloaded) on success, or:
+  - `{:error, %Ecto.Changeset{}}` when the input is invalid
+  - `{:error, :not_found}` when the player (or its erased user) is gone
+  - `{:error, :projection_timeout}` if the read model does not catch up in time
+  - `{:error, reason}` for dispatch failures
+  """
+  def update_player(%Scope{user: %{id: actor_id}}, player_id, attrs) when is_binary(player_id) do
+    with %Player{} = player <- get_player_with_user(player_id) || {:error, :not_found},
+         {:ok, commands} <- PlayerForm.commands(player, attrs, actor_id),
+         :ok <- Dispatch.dispatch_and_await(commands, &await_change/1) do
+      {:ok, get_player_with_user(player_id)}
+    end
+  end
+
+  defp await_change(%ChangePlayer{player_id: player_id, name: name}) do
+    Projection.await(Player, player_id, match: &(&1.name == name))
+  end
+
+  defp await_change(%ChangeUser{user_id: user_id, email: email}) do
+    Projection.await(User, user_id, match: &(&1.email == email))
+  end
+
   def get_player_by_name(name) when is_binary(name) do
     Repo.get_by(Player, name: name)
   end
@@ -64,6 +123,11 @@ defmodule Fskick.Players do
       {:ok, uuid} -> Repo.get(Player, uuid)
       :error -> nil
     end
+  end
+
+  @doc "Like `get_player/1`, with the player's user (or `nil`) preloaded."
+  def get_player_with_user(id) when is_binary(id) do
+    get_player(id) |> Repo.preload(:user)
   end
 
   @doc """

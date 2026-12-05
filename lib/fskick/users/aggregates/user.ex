@@ -8,6 +8,7 @@ defmodule Fskick.Users.Aggregates.User do
   """
 
   alias Fskick.Users.Aggregates.User
+  alias Fskick.Users.Commands.ChangeUser
   alias Fskick.Users.Commands.ChangeUserEmail
   alias Fskick.Users.Commands.ChangeUserPassword
   alias Fskick.Users.Commands.DeleteUserData
@@ -15,6 +16,7 @@ defmodule Fskick.Users.Aggregates.User do
   alias Fskick.Users.Commands.LogOutUser
   alias Fskick.Users.Commands.RegisterUser
   alias Fskick.Users.Commands.ResetUserPassword
+  alias Fskick.Users.Events.UserChanged
   alias Fskick.Users.Events.UserDataDeleted
   alias Fskick.Users.Events.UserEmailChanged
   alias Fskick.Users.Events.UserLoggedIn
@@ -23,7 +25,9 @@ defmodule Fskick.Users.Aggregates.User do
   alias Fskick.Users.Events.UserPasswordReset
   alias Fskick.Users.Events.UserRegistered
 
-  defstruct [:user_id, :player_id]
+  # `erased` is set by `UserDataDeleted`: the user's crypto key is gone, so an
+  # event carrying their PII can no longer be appended (the serializer raises).
+  defstruct [:user_id, :player_id, erased: false]
 
   def execute(%User{user_id: nil}, %RegisterUser{} = command) do
     %UserRegistered{
@@ -74,6 +78,23 @@ defmodule Fskick.Users.Aggregates.User do
     %UserEmailChanged{user_id: command.user_id, email: command.email}
   end
 
+  def execute(%User{user_id: nil}, %ChangeUser{}) do
+    {:error, :not_found}
+  end
+
+  # Another user's edit can race an erasure, so it is rejected here.
+  def execute(%User{erased: true}, %ChangeUser{}) do
+    {:error, :not_found}
+  end
+
+  def execute(%User{}, %ChangeUser{} = command) do
+    %UserChanged{
+      user_id: command.user_id,
+      email: command.email,
+      changed_by: command.changed_by
+    }
+  end
+
   def execute(%User{user_id: nil}, %ChangeUserPassword{}) do
     {:error, :not_found}
   end
@@ -95,7 +116,7 @@ defmodule Fskick.Users.Aggregates.User do
   end
 
   def apply(%User{} = state, %UserDataDeleted{}) do
-    state
+    %User{state | erased: true}
   end
 
   # Login and logout are audit history: they append to the user stream but leave
@@ -109,6 +130,8 @@ defmodule Fskick.Users.Aggregates.User do
   # The aggregate holds neither the email nor the password hash, so these only
   # append to the stream.
   def apply(%User{} = state, %UserEmailChanged{}), do: state
+
+  def apply(%User{} = state, %UserChanged{}), do: state
 
   def apply(%User{} = state, %UserPasswordChanged{}), do: state
 

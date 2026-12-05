@@ -11,7 +11,7 @@ defmodule FskickWeb.PlayerDetailLive do
   @allowed_sorts ~w(points wins games win_ratio)
 
   def mount(%{"id" => id}, _session, socket) do
-    case Players.get_player(id) do
+    case Players.get_player_with_user(id) do
       nil ->
         {:ok,
          socket
@@ -128,6 +128,13 @@ defmodule FskickWeb.PlayerDetailLive do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope}>
       <h2 class="text-center text-md md:text-2xl font-bold">{@player.name}</h2>
+
+      <div :if={@current_scope && @current_scope.user} class="text-center my-2">
+        <p :if={@player.user} id="player-email" class="text-sm">{@player.user.email}</p>
+        <.button id="edit-player" variant="link" navigate={~p"/players/#{@player.id}/edit"}>
+          Edit
+        </.button>
+      </div>
 
       <div class="mx-auto w-4/5">
         <div class="my-5">

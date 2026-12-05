@@ -19,6 +19,7 @@ defmodule Fskick.Users do
   require Logger
 
   alias Fskick.App
+  alias Fskick.CQRS.Dispatch
   alias Fskick.CQRS.Projection
   alias Fskick.Players
   alias Fskick.Players.Commands.RenamePlayer
@@ -133,20 +134,9 @@ defmodule Fskick.Users do
     user = get_user(user_id)
 
     with {:ok, commands} <- ProfileForm.commands(user, attrs),
-         :ok <- each_until_error(commands, &App.dispatch/1),
-         :ok <- each_until_error(commands, &await_profile_projection/1) do
+         :ok <- Dispatch.dispatch_and_await(commands, &await_profile_projection/1) do
       {:ok, get_user(user_id)}
     end
-  end
-
-  defp each_until_error(commands, fun) do
-    Enum.reduce_while(commands, :ok, fn command, :ok ->
-      case fun.(command) do
-        :ok -> {:cont, :ok}
-        {:ok, _struct} -> {:cont, :ok}
-        {:error, _reason} = error -> {:halt, error}
-      end
-    end)
   end
 
   defp await_profile_projection(%RenamePlayer{} = command), do: Players.await_renamed(command)

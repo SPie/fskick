@@ -3,6 +3,7 @@ defmodule Fskick.EventStore.JsonSerializerTest do
 
   alias Fskick.EventStore.JsonSerializer
   alias Fskick.Users.Crypto
+  alias Fskick.Users.Events.UserChanged
   alias Fskick.Users.Events.UserEmailChanged
   alias Fskick.Users.Events.UserRegistered
 
@@ -62,6 +63,30 @@ defmodule Fskick.EventStore.JsonSerializerTest do
     {:ok, _} = Crypto.delete_key(user_id)
 
     assert %UserEmailChanged{email: "[redacted]"} = JsonSerializer.deserialize(json, type_config)
+  end
+
+  test "crypto-shreds the email of UserChanged but not who changed it", %{user_id: user_id} do
+    type_config = [type: "Elixir.Fskick.Users.Events.UserChanged"]
+    actor = Ecto.UUID.generate()
+
+    json =
+      JsonSerializer.serialize(%UserChanged{
+        user_id: user_id,
+        email: "new@example.com",
+        changed_by: actor
+      })
+
+    decoded = Jason.decode!(json)
+    refute decoded["email"] == "new@example.com"
+    assert decoded["changed_by"] == actor
+
+    assert %UserChanged{email: "new@example.com", changed_by: ^actor} =
+             JsonSerializer.deserialize(json, type_config)
+
+    {:ok, _} = Crypto.delete_key(user_id)
+
+    assert %UserChanged{email: "[redacted]", changed_by: ^actor} =
+             JsonSerializer.deserialize(json, type_config)
   end
 
   test "leaves non-PII events untouched" do

@@ -2,6 +2,7 @@ defmodule Fskick.Users.Aggregates.UserTest do
   use ExUnit.Case, async: true
 
   alias Fskick.Users.Aggregates.User
+  alias Fskick.Users.Commands.ChangeUser
   alias Fskick.Users.Commands.ChangeUserEmail
   alias Fskick.Users.Commands.ChangeUserPassword
   alias Fskick.Users.Commands.DeleteUserData
@@ -9,6 +10,7 @@ defmodule Fskick.Users.Aggregates.UserTest do
   alias Fskick.Users.Commands.LogOutUser
   alias Fskick.Users.Commands.RegisterUser
   alias Fskick.Users.Commands.ResetUserPassword
+  alias Fskick.Users.Events.UserChanged
   alias Fskick.Users.Events.UserDataDeleted
   alias Fskick.Users.Events.UserEmailChanged
   alias Fskick.Users.Events.UserLoggedIn
@@ -60,6 +62,37 @@ defmodule Fskick.Users.Aggregates.UserTest do
 
     test "rejects an unknown user" do
       assert {:error, :not_found} = User.execute(%User{}, %ChangeUserEmail{})
+    end
+  end
+
+  describe "execute/2 with ChangeUser" do
+    test "emits UserChanged, recording who made the change" do
+      id = Ecto.UUID.generate()
+      actor = Ecto.UUID.generate()
+
+      assert %UserChanged{user_id: ^id, email: "new@example.com", changed_by: ^actor} =
+               User.execute(registered(id), %ChangeUser{
+                 user_id: id,
+                 email: "new@example.com",
+                 changed_by: actor
+               })
+    end
+
+    test "rejects an unknown user" do
+      assert {:error, :not_found} = User.execute(%User{}, %ChangeUser{})
+    end
+
+    test "rejects an erased user, whose email can no longer be encrypted" do
+      state = User.apply(registered(), %UserDataDeleted{})
+
+      assert {:error, :not_found} =
+               User.execute(state, %ChangeUser{user_id: state.user_id, email: "new@example.com"})
+    end
+
+    test "keeps the email out of the aggregate state" do
+      state = registered()
+
+      assert ^state = User.apply(state, %UserChanged{email: "new@example.com"})
     end
   end
 
@@ -165,10 +198,11 @@ defmodule Fskick.Users.Aggregates.UserTest do
                User.apply(%User{}, event)
     end
 
-    test "UserDataDeleted leaves the state untouched" do
+    test "UserDataDeleted only marks the user as erased" do
       state = registered()
 
-      assert User.apply(state, %UserDataDeleted{user_id: state.user_id}) == state
+      assert User.apply(state, %UserDataDeleted{user_id: state.user_id}) ==
+               %User{state | erased: true}
     end
 
     test "UserLoggedIn leaves the state untouched, so it does not grow per session" do

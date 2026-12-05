@@ -2,6 +2,7 @@ defmodule Fskick.Users.Projectors.UserTest do
   use Fskick.DataCase
 
   alias Fskick.EventStore.JsonSerializer
+  alias Fskick.Users.Events.UserChanged
   alias Fskick.Users.Events.UserDataDeleted
   alias Fskick.Users.Events.UserEmailChanged
   alias Fskick.Users.Events.UserPasswordChanged
@@ -16,6 +17,24 @@ defmodule Fskick.Users.Projectors.UserTest do
 
       assert :ok = project(%{registered(id) | email: "alice@example.com"}, 1)
       assert :ok = project(%UserEmailChanged{user_id: id, email: "new@example.com"}, 2)
+
+      assert %User{email: "new@example.com"} = Repo.get(User, id)
+    end
+
+    test "UserChanged updates the email" do
+      id = Ecto.UUID.generate()
+
+      assert :ok = project(%{registered(id) | email: "alice@example.com"}, 1)
+
+      assert :ok =
+               project(
+                 %UserChanged{
+                   user_id: id,
+                   email: "new@example.com",
+                   changed_by: Ecto.UUID.generate()
+                 },
+                 2
+               )
 
       assert %User{email: "new@example.com"} = Repo.get(User, id)
     end
@@ -55,6 +74,18 @@ defmodule Fskick.Users.Projectors.UserTest do
       assert %User{email: alice_email} = Repo.get(User, alice)
       assert %User{email: bob_email} = Repo.get(User, bob)
       assert alice_email != bob_email
+    end
+
+    test "two users whose UserChanged email decrypted to the tombstone do not collide" do
+      alice = Ecto.UUID.generate()
+      bob = Ecto.UUID.generate()
+
+      assert :ok = project(registered(alice), 1)
+      assert :ok = project(registered(bob), 2)
+      assert :ok = project(%UserChanged{user_id: alice, email: JsonSerializer.tombstone()}, 3)
+      assert :ok = project(%UserChanged{user_id: bob, email: JsonSerializer.tombstone()}, 4)
+
+      assert Repo.get(User, alice).email != Repo.get(User, bob).email
     end
 
     test "two users whose email decrypted to the tombstone do not collide" do
