@@ -65,4 +65,40 @@ defmodule FskickWeb.PlayerDetailLiveTest do
     assert {:error, {:live_redirect, %{to: "/players"}}} =
              live(conn, ~p"/players/not-a-uuid")
   end
+
+  test "hides the email and the edit button from anonymous visitors", %{conn: conn} do
+    user = Fskick.UsersFixtures.user_fixture(%{email: "alice@example.com"})
+
+    {:ok, view, html} = live(conn, ~p"/players/#{user.player_id}")
+
+    refute has_element?(view, "#player-email")
+    refute has_element?(view, "#edit-player")
+    refute html =~ "alice@example.com"
+  end
+
+  describe "logged in" do
+    setup :register_and_log_in_user
+
+    test "shows the user's email and an edit button", %{conn: conn} do
+      other = Fskick.UsersFixtures.user_fixture(%{email: "other@example.com"})
+
+      {:ok, view, _html} = live(conn, ~p"/players/#{other.player_id}")
+
+      assert has_element?(view, "#player-email", "other@example.com")
+
+      assert has_element?(
+               view,
+               "#edit-player[href='/players/#{other.player_id}/edit']"
+             )
+    end
+
+    test "shows no email for a player without a user", %{conn: conn} do
+      {:ok, player} = Players.create_player("Alice")
+
+      {:ok, view, _html} = live(conn, ~p"/players/#{player.id}")
+
+      refute has_element?(view, "#player-email")
+      assert has_element?(view, "#edit-player")
+    end
+  end
 end

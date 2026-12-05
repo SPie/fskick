@@ -7,6 +7,7 @@ defmodule Fskick.Users.Projectors.User do
   import Ecto.Query, only: [from: 2]
 
   alias Fskick.EventStore.JsonSerializer
+  alias Fskick.Users.Events.UserChanged
   alias Fskick.Users.Events.UserDataDeleted
   alias Fskick.Users.Events.UserEmailChanged
   alias Fskick.Users.Events.UserPasswordChanged
@@ -24,6 +25,16 @@ defmodule Fskick.Users.Projectors.User do
   end)
 
   project(%UserEmailChanged{user_id: id} = event, _metadata, fn multi ->
+    Ecto.Multi.update_all(
+      multi,
+      :user,
+      from(u in Fskick.Users.User, where: u.id == ^id),
+      set: [email: projected_email(event), updated_at: NaiveDateTime.utc_now(:second)]
+    )
+  end)
+
+  # Like `UserEmailChanged`, this must go through `projected_email/1`.
+  project(%UserChanged{user_id: id} = event, _metadata, fn multi ->
     Ecto.Multi.update_all(
       multi,
       :user,

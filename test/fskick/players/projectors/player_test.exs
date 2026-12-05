@@ -1,6 +1,7 @@
 defmodule Fskick.Players.Projectors.PlayerTest do
   use Fskick.DataCase
 
+  alias Fskick.Players.Events.PlayerChanged
   alias Fskick.Players.Events.PlayerCreated
   alias Fskick.Players.Events.PlayerRenamed
   alias Fskick.Players.Player
@@ -11,6 +12,20 @@ defmodule Fskick.Players.Projectors.PlayerTest do
 
     assert :ok = project(%PlayerCreated{player_id: id, name: "Alice"}, 1)
     assert :ok = project(%PlayerRenamed{player_id: id, name: "Alicia"}, 2)
+
+    assert %Player{name: "Alicia"} = Repo.get(Player, id)
+  end
+
+  test "PlayerChanged updates the name" do
+    id = Ecto.UUID.generate()
+
+    assert :ok = project(%PlayerCreated{player_id: id, name: "Alice"}, 1)
+
+    assert :ok =
+             project(
+               %PlayerChanged{player_id: id, name: "Alicia", changed_by: Ecto.UUID.generate()},
+               2
+             )
 
     assert %Player{name: "Alicia"} = Repo.get(Player, id)
   end

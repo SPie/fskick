@@ -6,6 +6,7 @@ defmodule Fskick.Players.Projectors.Player do
 
   import Ecto.Query, only: [from: 2]
 
+  alias Fskick.Players.Events.PlayerChanged
   alias Fskick.Players.Events.PlayerCreated
   alias Fskick.Players.Events.PlayerRenamed
 
@@ -18,6 +19,15 @@ defmodule Fskick.Players.Projectors.Player do
   end)
 
   project(%PlayerRenamed{player_id: id, name: name}, _metadata, fn multi ->
+    Ecto.Multi.update_all(
+      multi,
+      :player,
+      from(p in Fskick.Players.Player, where: p.id == ^id),
+      set: [name: name, updated_at: NaiveDateTime.utc_now(:second)]
+    )
+  end)
+
+  project(%PlayerChanged{player_id: id, name: name}, _metadata, fn multi ->
     Ecto.Multi.update_all(
       multi,
       :player,

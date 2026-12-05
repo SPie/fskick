@@ -5,8 +5,10 @@ defmodule Fskick.Players.Aggregates.Player do
   """
 
   alias Fskick.Players.Aggregates.Player
+  alias Fskick.Players.Commands.ChangePlayer
   alias Fskick.Players.Commands.CreatePlayer
   alias Fskick.Players.Commands.RenamePlayer
+  alias Fskick.Players.Events.PlayerChanged
   alias Fskick.Players.Events.PlayerCreated
   alias Fskick.Players.Events.PlayerRenamed
 
@@ -24,7 +26,6 @@ defmodule Fskick.Players.Aggregates.Player do
     {:error, :not_found}
   end
 
-  # Renaming to the current name is a no-op, so a double submit records nothing.
   def execute(%Player{name: name}, %RenamePlayer{name: name}) do
     []
   end
@@ -33,11 +34,31 @@ defmodule Fskick.Players.Aggregates.Player do
     %PlayerRenamed{player_id: id, name: name}
   end
 
+  def execute(%Player{player_id: nil}, %ChangePlayer{}) do
+    {:error, :not_found}
+  end
+
+  def execute(%Player{name: name}, %ChangePlayer{name: name}) do
+    []
+  end
+
+  def execute(%Player{}, %ChangePlayer{} = command) do
+    %PlayerChanged{
+      player_id: command.player_id,
+      name: command.name,
+      changed_by: command.changed_by
+    }
+  end
+
   def apply(%Player{} = state, %PlayerCreated{player_id: id, name: name}) do
     %Player{state | player_id: id, name: name}
   end
 
   def apply(%Player{} = state, %PlayerRenamed{name: name}) do
+    %Player{state | name: name}
+  end
+
+  def apply(%Player{} = state, %PlayerChanged{name: name}) do
     %Player{state | name: name}
   end
 end

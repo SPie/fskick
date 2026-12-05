@@ -16,7 +16,6 @@ defmodule Fskick.Users.Commands.RegisterUser do
   alias Fskick.Players.Player
   alias Fskick.Repo
   alias Fskick.Users.Email
-  alias Fskick.Users.User
 
   @primary_key false
   embedded_schema do
@@ -37,25 +36,9 @@ defmodule Fskick.Users.Commands.RegisterUser do
     |> update_change(:email, &Email.normalize/1)
     |> validate_required([:user_id, :player_id, :email, :hashed_password])
     |> Email.validate()
-    |> validate_email_available()
+    |> Email.validate_available()
     |> validate_player_exists()
     |> apply_action(:insert)
-  end
-
-  defp validate_email_available(%Ecto.Changeset{valid?: false} = changeset), do: changeset
-
-  defp validate_email_available(changeset) do
-    case fetch_change(changeset, :email) do
-      {:ok, email} ->
-        if Repo.get_by(User, email: email) do
-          add_error(changeset, :email, "has already been taken")
-        else
-          changeset
-        end
-
-      :error ->
-        changeset
-    end
   end
 
   defp validate_player_exists(%Ecto.Changeset{valid?: false} = changeset), do: changeset
