@@ -65,6 +65,60 @@ defmodule Fskick.SeasonsTest do
     end
   end
 
+  describe "update_season/2" do
+    test "renames the season, trimming the name" do
+      {:ok, season} = Seasons.create_season("2026")
+
+      assert {:ok, %{name: "Spring 2026", active: false}} =
+               Seasons.update_season(season, %{"name" => " Spring 2026 "})
+
+      assert Seasons.get_season(season.id).name == "Spring 2026"
+    end
+
+    test "activates the season and deactivates the previous one" do
+      {:ok, previous} = Seasons.create_season("2025", activate: true)
+      {:ok, target} = Seasons.create_season("2026")
+
+      assert {:ok, %{name: "2026", active: true}} =
+               Seasons.update_season(target, %{"name" => "2026", "activate" => "true"})
+
+      assert Seasons.get_active_season().id == target.id
+      refute Seasons.get_season(previous.id).active
+    end
+
+    test "renames and activates in one step" do
+      {:ok, season} = Seasons.create_season("2026")
+
+      assert {:ok, %{name: "2027", active: true}} =
+               Seasons.update_season(season, %{"name" => "2027", "activate" => "true"})
+    end
+
+    test "accepts an unchanged submission" do
+      {:ok, season} = Seasons.create_season("2026", activate: true)
+
+      assert {:ok, %{name: "2026", active: true}} =
+               Seasons.update_season(season, %{"name" => " 2026 ", "activate" => "true"})
+    end
+
+    test "rejects a blank name and a name another season has" do
+      {:ok, _} = Seasons.create_season("2025")
+      {:ok, season} = Seasons.create_season("2026")
+
+      assert {:error, changeset} = Seasons.update_season(season, %{"name" => "  "})
+      assert "can't be blank" in errors_on(changeset).name
+
+      assert {:error, changeset} = Seasons.update_season(season, %{"name" => "2025"})
+      assert "has already been taken" in errors_on(changeset).name
+    end
+  end
+
+  describe "get_season/1" do
+    test "returns nil for unknown and malformed ids" do
+      assert Seasons.get_season(Ecto.UUID.generate()) == nil
+      assert Seasons.get_season("nonsense") == nil
+    end
+  end
+
   describe "list_seasons/0" do
     test "returns an empty list when no seasons exist" do
       assert Seasons.list_seasons() == []

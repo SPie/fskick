@@ -37,8 +37,43 @@ defmodule FskickWeb.HomeLiveTest do
     assert has_element?(view, "option[selected]", "2026")
   end
 
+  test "hides the edit-season button from anonymous visitors", %{conn: conn} do
+    {:ok, _} = Fskick.Seasons.create_season("2026")
+    {:ok, view, _html} = live(conn, ~p"/")
+    refute has_element?(view, "#edit-season")
+  end
+
+  test "marks the active season in the dropdown", %{conn: conn} do
+    {:ok, other} = Fskick.Seasons.create_season("2025")
+    {:ok, _} = Fskick.Seasons.create_season("2026", activate: true)
+
+    {:ok, view, _html} = live(conn, ~p"/")
+    assert has_element?(view, "option[selected]", "2026 ●")
+    refute has_element?(view, "option", "2025 ●")
+
+    view |> element("form[phx-change=change_season]") |> render_change(%{season: other.id})
+    assert has_element?(view, "option[selected]", "2025")
+    assert has_element?(view, "option:not([selected])", "2026 ●")
+  end
+
   describe "logged in" do
     setup :register_and_log_in_user
+
+    test "links to the edit form of the selected season", %{conn: conn} do
+      {:ok, other} = Fskick.Seasons.create_season("2025")
+      {:ok, active} = Fskick.Seasons.create_season("2026", activate: true)
+
+      {:ok, view, _html} = live(conn, ~p"/")
+      assert has_element?(view, "#edit-season[href='/seasons/#{active.id}/edit']")
+
+      view |> element("form[phx-change=change_season]") |> render_change(%{season: other.id})
+      assert has_element?(view, "#edit-season[href='/seasons/#{other.id}/edit']")
+    end
+
+    test "shows no edit button when no seasons exist", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/")
+      refute has_element?(view, "#edit-season")
+    end
 
     test "links to the new-season form", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/")

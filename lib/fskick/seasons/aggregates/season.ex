@@ -6,11 +6,13 @@ defmodule Fskick.Seasons.Aggregates.Season do
 
   alias Fskick.Seasons.Aggregates.Season
   alias Fskick.Seasons.Commands.ActivateSeason
+  alias Fskick.Seasons.Commands.ChangeSeason
   alias Fskick.Seasons.Commands.CreateSeason
   alias Fskick.Seasons.Commands.DeactivateSeason
   alias Fskick.Seasons.Events.SeasonActivated
   alias Fskick.Seasons.Events.SeasonCreated
   alias Fskick.Seasons.Events.SeasonDeactivated
+  alias Fskick.Seasons.Events.SeasonRenamed
 
   defstruct [:season_id, :name, :active]
 
@@ -56,8 +58,31 @@ defmodule Fskick.Seasons.Aggregates.Season do
     %SeasonDeactivated{season_id: id}
   end
 
+  def execute(%Season{season_id: nil}, %ChangeSeason{}) do
+    {:error, :not_found}
+  end
+
+  # Emits only the events the change calls for, in one append: an unchanged
+  # name or an already-active season produces nothing. The activation is the
+  # same event `ActivateSeason` emits, so `SoleActiveSeason` reacts to it.
+  def execute(%Season{season_id: id} = season, %ChangeSeason{name: name, activate: activate}) do
+    renamed = if(name != season.name, do: [%SeasonRenamed{season_id: id, name: name}], else: [])
+
+    activated =
+      if(activate == true and season.active != true,
+        do: [%SeasonActivated{season_id: id}],
+        else: []
+      )
+
+    renamed ++ activated
+  end
+
   def apply(%Season{} = state, %SeasonCreated{season_id: id, name: name, active: active}) do
     %Season{state | season_id: id, name: name, active: active}
+  end
+
+  def apply(%Season{} = state, %SeasonRenamed{name: name}) do
+    %Season{state | name: name}
   end
 
   def apply(%Season{} = state, %SeasonActivated{}) do
