@@ -12,6 +12,20 @@ defmodule Fskick.Seasons.Commands.CreateSeasonTest do
                CreateSeason.new(%{season_id: id, name: "2026"})
     end
 
+    test "does not activate by default" do
+      assert {:ok, %CreateSeason{activate: false}} =
+               CreateSeason.new(%{season_id: Ecto.UUID.generate(), name: "2026"})
+    end
+
+    test "casts the activate flag from form input" do
+      assert {:ok, %CreateSeason{activate: true}} =
+               CreateSeason.new(%{
+                 "season_id" => Ecto.UUID.generate(),
+                 "name" => "2026",
+                 "activate" => "true"
+               })
+    end
+
     test "trims surrounding whitespace from name" do
       assert {:ok, %CreateSeason{name: "2026"}} =
                CreateSeason.new(%{season_id: Ecto.UUID.generate(), name: "  2026  "})

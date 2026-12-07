@@ -30,6 +30,7 @@ defmodule FskickWeb.Router do
       on_mount: [{FskickWeb.UserAuth, :require_authenticated_user}] do
       live "/players/new", PlayerNewLive, :new
       live "/players/:id/edit", PlayerEditLive, :edit
+      live "/seasons/new", SeasonNewLive, :new
     end
 
     live_session :current_user,

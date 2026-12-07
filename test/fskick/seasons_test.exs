@@ -39,6 +39,32 @@ defmodule Fskick.SeasonsTest do
     end
   end
 
+  describe "create_season/2 with activate: true" do
+    test "creates the season as active" do
+      assert {:ok, %Season{name: "2026", active: true} = season} =
+               Seasons.create_season("2026", activate: true)
+
+      assert Seasons.get_active_season().id == season.id
+    end
+
+    test "deactivates the previously active season" do
+      {:ok, previous} = Seasons.create_season("2025", activate: true)
+
+      assert {:ok, %Season{active: true} = season} =
+               Seasons.create_season("2026", activate: true)
+
+      refute Seasons.get_season_by_name(previous.name).active
+      assert Seasons.get_active_season().id == season.id
+    end
+
+    test "leaves the active season alone when the name is taken" do
+      {:ok, active} = Seasons.create_season("2025", activate: true)
+
+      assert {:error, %Ecto.Changeset{}} = Seasons.create_season("2025", activate: true)
+      assert Seasons.get_active_season().id == active.id
+    end
+  end
+
   describe "list_seasons/0" do
     test "returns an empty list when no seasons exist" do
       assert Seasons.list_seasons() == []
