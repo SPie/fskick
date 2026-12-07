@@ -18,6 +18,16 @@ defmodule Fskick.Seasons.Aggregates.SeasonTest do
                Season.execute(%Season{}, cmd)
     end
 
+    test "emits SeasonCreated and SeasonActivated when asked to activate" do
+      id = Ecto.UUID.generate()
+      cmd = %CreateSeason{season_id: id, name: "2026", activate: true}
+
+      assert [
+               %SeasonCreated{season_id: ^id, name: "2026", active: false},
+               %SeasonActivated{season_id: ^id}
+             ] = Season.execute(%Season{}, cmd)
+    end
+
     test "rejects when the season has already been created" do
       state = %Season{season_id: Ecto.UUID.generate(), name: "2026", active: false}
       cmd = %CreateSeason{season_id: Ecto.UUID.generate(), name: "2027"}

@@ -14,6 +14,16 @@ defmodule Fskick.Seasons.Aggregates.Season do
 
   defstruct [:season_id, :name, :active]
 
+  # Creating and activating in one command keeps both events in one append,
+  # so a season can never end up created but not activated. The activation
+  # stays its own event because `SoleActiveSeason` reacts to it.
+  def execute(%Season{season_id: nil}, %CreateSeason{season_id: id, name: name, activate: true}) do
+    [
+      %SeasonCreated{season_id: id, name: name, active: false},
+      %SeasonActivated{season_id: id}
+    ]
+  end
+
   def execute(%Season{season_id: nil}, %CreateSeason{season_id: id, name: name}) do
     %SeasonCreated{season_id: id, name: name, active: false}
   end

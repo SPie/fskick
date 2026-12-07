@@ -16,20 +16,40 @@ defmodule Fskick.Seasons do
   @doc """
   Create a new season with the given name.
 
-  Newly created seasons are inactive — activation is a separate command.
+  The season is inactive unless `activate: true` is given. In that case it is
+  created and activated in one step, and any other currently-active season is
+  deactivated by the `Fskick.Seasons.ProcessManagers.SoleActiveSeason` process
+  manager before this returns.
 
   Returns `{:ok, %Season{}}` on success, or:
   - `{:error, %Ecto.Changeset{}}` when the name is blank/invalid or already taken
   - `{:error, :projection_timeout}` if the read model does not catch up in time
   - `{:error, reason}` for dispatch failures
   """
-  def create_season(name) do
-    attrs = %{season_id: Ecto.UUID.generate(), name: name}
+  def create_season(name, opts \\ []) do
+    attrs = %{
+      season_id: Ecto.UUID.generate(),
+      name: name,
+      activate: Keyword.get(opts, :activate, false)
+    }
 
-    with {:ok, %CreateSeason{} = command} <- CreateSeason.new(attrs),
-         :ok <- App.dispatch(command) do
-      Projection.await(Season, command.season_id)
+    with {:ok, %CreateSeason{} = command} <- CreateSeason.new(attrs) do
+      activate? = command.activate == true
+      previous = if(activate?, do: get_active_season())
+
+      with :ok <- App.dispatch(command),
+           :ok <- await_inactive(previous) do
+        Projection.await(Season, command.season_id, match: &(&1.active == activate?))
+      end
     end
+  end
+
+  @doc """
+  Returns a changeset for the new-season form: checks the name (presence,
+  availability) without dispatching anything.
+  """
+  def change_new_season(attrs \\ %{}) do
+    CreateSeason.changeset(attrs)
   end
 
   @doc """
@@ -57,7 +77,7 @@ defmodule Fskick.Seasons do
 
         with {:ok, %ActivateSeason{} = command} <- ActivateSeason.new(%{season_id: target.id}),
              :ok <- App.dispatch(command),
-             :ok <- await_deactivation(previous) do
+             :ok <- await_inactive(previous) do
           Projection.await(Season, target.id, match: & &1.active)
         end
     end
@@ -81,9 +101,8 @@ defmodule Fskick.Seasons do
     Repo.all(from s in Season, order_by: [asc: s.inserted_at])
   end
 
-  defp await_deactivation(nil), do: :ok
-
-  defp await_deactivation(%Season{id: id}) do
+  defp await_inactive(nil), do: :ok
+  defp await_inactive(%Season{id: id}) do
     case Projection.await(Season, id, match: &(not &1.active)) do
       {:ok, _} -> :ok
       error -> error

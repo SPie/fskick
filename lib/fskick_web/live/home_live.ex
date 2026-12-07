@@ -8,20 +8,25 @@ defmodule FskickWeb.HomeLive do
 
   @allowed_sorts ~w(points wins games win_ratio)
 
-  def mount(_params, _session, socket) do
+  def mount(params, _session, socket) do
     seasons = Seasons.list_seasons()
-    active_season = Seasons.get_active_season() || List.first(seasons)
+
+    # `?season=<id>` preselects a season (used after creating one); anything
+    # unknown falls back to the active season.
+    selected_season =
+      Enum.find(seasons, &(&1.id == params["season"])) ||
+        Seasons.get_active_season() || List.first(seasons)
 
     {:ok,
      socket
-     |> assign(seasons: seasons, active_season: active_season, sort: :points)
+     |> assign(seasons: seasons, selected_season: selected_season, sort: :points)
      |> load_stats()}
   end
 
   def handle_event("change_season", %{"season" => uuid}, socket) do
     case Enum.find(socket.assigns.seasons, &(&1.id == uuid)) do
       nil -> {:noreply, socket}
-      season -> {:noreply, socket |> assign(:active_season, season) |> load_stats()}
+      season -> {:noreply, socket |> assign(:selected_season, season) |> load_stats()}
     end
   end
 
@@ -33,7 +38,7 @@ defmodule FskickWeb.HomeLive do
   end
 
   defp load_stats(socket) do
-    case socket.assigns.active_season do
+    case socket.assigns.selected_season do
       nil ->
         assign(socket, stats: [], games_count: 0)
 
@@ -46,20 +51,29 @@ defmodule FskickWeb.HomeLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope}>
-      <h2 class="text-center text-md md:text-2xl font-bold">
-        Season
-        <form :if={@seasons != []} class="inline" phx-change="change_season">
-          <select name="season" class="bg-gray-900">
-            <option
-              :for={s <- @seasons}
-              value={s.id}
-              selected={@active_season && s.id == @active_season.id}
-            >
-              {s.name}
-            </option>
-          </select>
-        </form>
-      </h2>
+      <div class="relative flex items-center justify-center">
+        <h2 class="text-center text-md md:text-2xl font-bold">
+          Season
+          <form :if={@seasons != []} class="inline" phx-change="change_season">
+            <select name="season" class="bg-gray-900">
+              <option
+                :for={s <- @seasons}
+                value={s.id}
+                selected={@selected_season && s.id == @selected_season.id}
+              >
+                {s.name}
+              </option>
+            </select>
+          </form>
+        </h2>
+        <%= if @current_scope do %>
+          <div class="absolute right-0">
+            <.button id="new-season" variant="link" navigate={~p"/seasons/new"}>
+              <.icon name="hero-plus" class="size-4" /> New season
+            </.button>
+          </div>
+        <% end %>
+      </div>
 
       <div>
         <.player_stats_table

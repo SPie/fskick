@@ -18,21 +18,34 @@ defmodule Fskick.Seasons.Commands.CreateSeason do
   embedded_schema do
     field :season_id, :binary_id
     field :name, :string
+    field :activate, :boolean, default: false
   end
 
   @doc """
   Build a validated `%CreateSeason{}` from raw attrs.
 
+  With `activate: true` the season is created and activated in one step.
+
   Returns `{:ok, command}` or `{:error, changeset}`.
   """
   def new(attrs) do
+    attrs
+    |> changeset()
+    |> validate_required([:season_id])
+    |> apply_action(:insert)
+  end
+
+  @doc """
+  The name rules alone, without the server-generated `season_id`, so a form
+  can validate input before anything is dispatched.
+  """
+  def changeset(attrs) do
     %__MODULE__{}
-    |> cast(attrs, [:season_id, :name])
+    |> cast(attrs, [:season_id, :name, :activate])
     |> update_change(:name, &trim/1)
-    |> validate_required([:season_id, :name])
+    |> validate_required([:name])
     |> validate_length(:name, min: 1)
     |> validate_name_available()
-    |> apply_action(:insert)
   end
 
   defp validate_name_available(%Ecto.Changeset{valid?: false} = changeset), do: changeset
