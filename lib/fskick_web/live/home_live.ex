@@ -11,7 +11,7 @@ defmodule FskickWeb.HomeLive do
   def mount(params, _session, socket) do
     seasons = Seasons.list_seasons()
 
-    # `?season=<id>` preselects a season (used after creating one); anything
+    # `?season=<id>` preselects a season (used after creating or editing one); anything
     # unknown falls back to the active season.
     selected_season =
       Enum.find(seasons, &(&1.id == params["season"])) ||
@@ -61,13 +61,21 @@ defmodule FskickWeb.HomeLive do
                 value={s.id}
                 selected={@selected_season && s.id == @selected_season.id}
               >
-                {s.name}
+                {s.name}{if s.active, do: " ●"}
               </option>
             </select>
           </form>
         </h2>
         <%= if @current_scope do %>
-          <div class="absolute right-0">
+          <div class="absolute right-0 flex gap-2">
+            <.button
+              :if={@selected_season}
+              id="edit-season"
+              variant="link"
+              navigate={~p"/seasons/#{@selected_season.id}/edit"}
+            >
+              <.icon name="hero-pencil" class="size-4" /> Edit
+            </.button>
             <.button id="new-season" variant="link" navigate={~p"/seasons/new"}>
               <.icon name="hero-plus" class="size-4" /> New season
             </.button>

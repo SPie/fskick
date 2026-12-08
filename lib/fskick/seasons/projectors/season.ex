@@ -9,6 +9,7 @@ defmodule Fskick.Seasons.Projectors.Season do
   alias Fskick.Seasons.Events.SeasonActivated
   alias Fskick.Seasons.Events.SeasonCreated
   alias Fskick.Seasons.Events.SeasonDeactivated
+  alias Fskick.Seasons.Events.SeasonRenamed
 
   project(%SeasonCreated{season_id: id, name: name, active: active}, metadata, fn multi ->
     Ecto.Multi.insert(multi, :season, %Fskick.Seasons.Season{
@@ -17,6 +18,15 @@ defmodule Fskick.Seasons.Projectors.Season do
       active: active,
       created_at: metadata.created_at
     })
+  end)
+
+  project(%SeasonRenamed{season_id: id, name: name}, _metadata, fn multi ->
+    Ecto.Multi.update_all(
+      multi,
+      :season,
+      from(s in Fskick.Seasons.Season, where: s.id == ^id),
+      set: [name: name, updated_at: NaiveDateTime.utc_now(:second)]
+    )
   end)
 
   project(%SeasonActivated{season_id: id}, _metadata, fn multi ->

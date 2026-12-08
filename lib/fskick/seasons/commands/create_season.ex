@@ -2,8 +2,8 @@ defmodule Fskick.Seasons.Commands.CreateSeason do
   @moduledoc """
   Command to create a new season.
 
-  Structural validation lives here: presence, trimming, non-empty name,
-  and name availability (checked against the read model).
+  Structural validation lives here; the name rules are shared with
+  `ChangeSeason` through `Fskick.Seasons.SeasonName`.
   State-dependent invariants (already created) live in the aggregate.
   """
 
@@ -11,8 +11,7 @@ defmodule Fskick.Seasons.Commands.CreateSeason do
 
   import Ecto.Changeset
 
-  alias Fskick.Repo
-  alias Fskick.Seasons.Season
+  alias Fskick.Seasons.SeasonName
 
   @primary_key false
   embedded_schema do
@@ -42,28 +41,6 @@ defmodule Fskick.Seasons.Commands.CreateSeason do
   def changeset(attrs) do
     %__MODULE__{}
     |> cast(attrs, [:season_id, :name, :activate])
-    |> update_change(:name, &trim/1)
-    |> validate_required([:name])
-    |> validate_length(:name, min: 1)
-    |> validate_name_available()
+    |> SeasonName.validate()
   end
-
-  defp validate_name_available(%Ecto.Changeset{valid?: false} = changeset), do: changeset
-
-  defp validate_name_available(changeset) do
-    case fetch_change(changeset, :name) do
-      {:ok, name} ->
-        if Repo.get_by(Season, name: name) do
-          add_error(changeset, :name, "has already been taken")
-        else
-          changeset
-        end
-
-      :error ->
-        changeset
-    end
-  end
-
-  defp trim(nil), do: nil
-  defp trim(value) when is_binary(value), do: String.trim(value)
 end
