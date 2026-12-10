@@ -4,7 +4,7 @@ defmodule Fskick.MixProject do
   def project do
     [
       app: :fskick,
-      version: "3.2.0",
+      version: "3.3.0",
       elixir: "~> 1.15",
       elixirc_paths: elixirc_paths(Mix.env()),
       start_permanent: Mix.env() == :prod,
