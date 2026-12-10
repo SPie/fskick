@@ -19,5 +19,8 @@ defmodule Fskick.Games.PlayerResult do
     field :played_at, :utc_datetime_usec
     field :team, :string
     field :won, :boolean
+
+    # `player_id` is already defined above as part of the primary key.
+    belongs_to :player, Fskick.Players.Player, define_field: false
   end
 end

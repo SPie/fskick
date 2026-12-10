@@ -158,6 +158,43 @@ defmodule Fskick.Games do
   end
 
   @doc """
+  Returns the games of a season, newest first, each with its rosters.
+
+  Each `%Game{}` has its `:player_results` preloaded, sorted by player
+  name, each with its `:player` preloaded. Rosters are read from
+  `player_results`, so players added after the game was recorded are
+  included. Use `team_players/2` to get one team's players.
+  """
+  def list_season_games(season_id) do
+    roster =
+      from r in PlayerResult,
+        join: p in assoc(r, :player),
+        order_by: [asc: p.name],
+        preload: [player: p]
+
+    Repo.all(
+      from g in Game,
+        where: g.season_id == ^season_id,
+        order_by: [desc: g.played_at, desc: g.created_at],
+        preload: [player_results: ^roster]
+    )
+  end
+
+  @doc """
+  Returns the players of one team (`:team_a` or `:team_b`) of a game whose
+  `:player_results` are preloaded with their `:player`, in preload order.
+  A team without players is an empty list.
+  """
+  def team_players(%Game{player_results: results}, team) do
+    column = team_column(team)
+
+    for %PlayerResult{team: ^column, player: player} <- results, do: player
+  end
+
+  defp team_column(:team_a), do: "a"
+  defp team_column(:team_b), do: "b"
+
+  @doc """
   Returns the total number of games recorded across all seasons.
 
   Derived from the per-season `game_counts` rows maintained by

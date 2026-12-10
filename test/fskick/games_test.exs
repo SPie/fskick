@@ -125,6 +125,113 @@ defmodule Fskick.GamesTest do
     end
   end
 
+  describe "list_season_games/1" do
+    import Fskick.GamesFixtures
+
+    setup do
+      unique = System.unique_integer([:positive])
+      {:ok, season} = Seasons.create_season("season-#{unique}")
+      {:ok, other_season} = Seasons.create_season("other-#{unique}")
+      {:ok, alice} = Players.create_player("Alice-#{unique}")
+      {:ok, bob} = Players.create_player("Bob-#{unique}")
+      {:ok, carol} = Players.create_player("Carol-#{unique}")
+      {:ok, dave} = Players.create_player("Dave-#{unique}")
+
+      %{
+        season: season,
+        other_season: other_season,
+        alice: alice,
+        bob: bob,
+        carol: carol,
+        dave: dave
+      }
+    end
+
+    test "returns the season's games newest first with rosters sorted by name", %{
+      season: season,
+      other_season: other_season,
+      alice: alice,
+      bob: bob,
+      carol: carol,
+      dave: dave
+    } do
+      older =
+        game_fixture(%{
+          season_name: season.name,
+          team_a_names: [bob.name, alice.name],
+          team_b_names: [dave.name, carol.name],
+          outcome: :team_b_won,
+          played_at: ~U[2026-03-01 19:00:00.000000Z]
+        })
+
+      newer =
+        game_fixture(%{
+          season_name: season.name,
+          team_a_names: [carol.name],
+          team_b_names: [alice.name],
+          outcome: :draw,
+          played_at: ~U[2026-03-08 19:00:00.000000Z]
+        })
+
+      game_fixture(%{
+        season_name: other_season.name,
+        team_a_names: [alice.name],
+        team_b_names: [bob.name],
+        outcome: :team_a_won
+      })
+
+      assert [first, second] = Games.list_season_games(season.id)
+
+      assert first.id == newer.game_id
+      assert first.outcome == "draw"
+      assert first.played_at == ~U[2026-03-08 19:00:00.000000Z]
+      assert team_ids(first, :team_a) == [carol.id]
+      assert team_ids(first, :team_b) == [alice.id]
+
+      assert second.id == older.game_id
+      assert second.outcome == "team_b_won"
+      assert team_ids(second, :team_a) == [alice.id, bob.id]
+      assert team_ids(second, :team_b) == [carol.id, dave.id]
+    end
+
+    test "includes players added after the game was recorded", %{
+      season: season,
+      alice: alice,
+      bob: bob,
+      carol: carol
+    } do
+      game =
+        game_fixture(%{
+          season_name: season.name,
+          team_a_names: [bob.name],
+          team_b_names: [carol.name],
+          outcome: :team_a_won
+        })
+
+      {:ok, _} = Games.add_player_to_game(game.game_id, alice.name, :team_a)
+
+      assert [listed] = Games.list_season_games(season.id)
+      assert team_ids(listed, :team_a) == [alice.id, bob.id]
+    end
+
+    test "returns no players for an empty team", %{season: season, alice: alice} do
+      game_fixture(%{
+        season_name: season.name,
+        team_a_names: [alice.name],
+        team_b_names: [],
+        outcome: :draw
+      })
+
+      assert [listed] = Games.list_season_games(season.id)
+      assert team_ids(listed, :team_a) == [alice.id]
+      assert Games.team_players(listed, :team_b) == []
+    end
+
+    test "returns no games for a season without games", %{season: season} do
+      assert Games.list_season_games(season.id) == []
+    end
+  end
+
   describe "create_game/1 without an active season" do
     test "returns {:error, :no_active_season} when no --season passed and no active season exists" do
       unique = System.unique_integer([:positive])
@@ -317,4 +424,6 @@ defmodule Fskick.GamesTest do
       assert "is invalid" in errors_on(changeset).team
     end
   end
+
+  defp team_ids(game, team), do: Enum.map(Games.team_players(game, team), & &1.id)
 end
