@@ -33,7 +33,8 @@ defmodule Fskick.Games.Aggregates.Game do
       played_at: command.played_at,
       team_a: command.team_a,
       team_b: command.team_b,
-      outcome: Atom.to_string(command.outcome)
+      outcome: Atom.to_string(command.outcome),
+      created_by: command.created_by
     }
   end
 

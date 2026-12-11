@@ -28,9 +28,9 @@ defmodule FskickWeb.StreaksLiveTest do
 
       # Alice + Bob beat Carol three times in a row.
       games = [
-        {[alice, bob], [carol], :team_a_won, ~U[2026-02-01 12:00:00.000000Z]},
-        {[alice, bob], [carol], :team_a_won, ~U[2026-02-02 12:00:00.000000Z]},
-        {[alice, bob], [carol], :team_a_won, ~U[2026-02-03 12:00:00.000000Z]}
+        {[alice, bob], [carol], :team_a_won, ~D[2026-02-01]},
+        {[alice, bob], [carol], :team_a_won, ~D[2026-02-02]},
+        {[alice, bob], [carol], :team_a_won, ~D[2026-02-03]}
       ]
 
       Enum.each(games, fn {team_a, team_b, outcome, played_at} ->

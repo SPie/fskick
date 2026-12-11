@@ -17,6 +17,11 @@ defmodule Fskick.Games.Commands.CreateGame do
   valid outcome, and the empty-team outcome constraint. Player and
   season existence is checked at the context layer (read-model
   lookups) before the command is built.
+
+  `created_by` is the id of the user who entered the game, set by the
+  context from the current user and never taken from form input. It is
+  optional: games recorded by the mix task or the legacy migration have
+  no acting user.
   """
 
   use Ecto.Schema
@@ -33,6 +38,7 @@ defmodule Fskick.Games.Commands.CreateGame do
     field :team_a, {:array, :binary_id}
     field :team_b, {:array, :binary_id}
     field :outcome, Ecto.Enum, values: @outcomes
+    field :created_by, :binary_id
   end
 
   @doc """
@@ -42,7 +48,7 @@ defmodule Fskick.Games.Commands.CreateGame do
   """
   def new(attrs) do
     %__MODULE__{}
-    |> cast(attrs, [:game_id, :season_id, :played_at, :team_a, :team_b, :outcome])
+    |> cast(attrs, [:game_id, :season_id, :played_at, :team_a, :team_b, :outcome, :created_by])
     |> validate_required([:game_id, :season_id, :played_at, :team_a, :team_b, :outcome])
     |> validate_at_least_one_player()
     |> validate_outcome_when_team_empty()

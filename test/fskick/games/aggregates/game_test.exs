@@ -15,7 +15,8 @@ defmodule Fskick.Games.Aggregates.GameTest do
         played_at: DateTime.utc_now(),
         team_a: [Ecto.UUID.generate(), Ecto.UUID.generate()],
         team_b: [Ecto.UUID.generate()],
-        outcome: :team_a_won
+        outcome: :team_a_won,
+        created_by: Ecto.UUID.generate()
       }
 
       assert %GameCreated{
@@ -24,8 +25,11 @@ defmodule Fskick.Games.Aggregates.GameTest do
                played_at: played_at,
                team_a: team_a,
                team_b: team_b,
-               outcome: "team_a_won"
+               outcome: "team_a_won",
+               created_by: created_by
              } = Game.execute(%Game{}, cmd)
+
+      assert created_by == cmd.created_by
 
       assert game_id == cmd.game_id
       assert season_id == cmd.season_id

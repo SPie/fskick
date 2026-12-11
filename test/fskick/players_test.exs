@@ -73,7 +73,7 @@ defmodule Fskick.PlayersTest do
       {:ok, newbie} = Players.create_player("Newbie-#{unique}")
 
       # loser plays but never wins, so it ties newbie on points, wins and ratio
-      create_game!([winner], [loser], :team_a_won, ~U[2026-03-01 12:00:00.000000Z])
+      create_game!([winner], [loser], :team_a_won, ~D[2026-03-01])
       await_player_stats_games(2)
 
       %{season: season, winner: winner, loser: loser, newbie: newbie}
@@ -120,20 +120,20 @@ defmodule Fskick.PlayersTest do
       baseline = Repo.aggregate(PlayerResult, :count)
 
       # b1 with alice: 2W/3G → 67%
-      create_game!([alice, b1], [b2, b3], :team_a_won, ~U[2026-03-01 12:00:00.000000Z])
-      create_game!([alice, b1], [b2, b3], :team_a_won, ~U[2026-03-02 12:00:00.000000Z])
+      create_game!([alice, b1], [b2, b3], :team_a_won, ~D[2026-03-01])
+      create_game!([alice, b1], [b2, b3], :team_a_won, ~D[2026-03-02])
       # b2 with alice (g3): 1W start
-      create_game!([alice, b2], [b1, b3], :team_a_won, ~U[2026-03-03 12:00:00.000000Z])
+      create_game!([alice, b2], [b1, b3], :team_a_won, ~D[2026-03-03])
       # b1, b2 both with alice; team_b wins → b1, b2 each get a loss with alice
-      create_game!([alice, b1, b2], [b3, t3], :team_b_won, ~U[2026-03-04 12:00:00.000000Z])
+      create_game!([alice, b1, b2], [b3, t3], :team_b_won, ~D[2026-03-04])
       # b2 with alice loses → b2: 1W/3G total = 33%
-      create_game!([alice, b2], [b1, b3], :team_b_won, ~U[2026-03-05 12:00:00.000000Z])
+      create_game!([alice, b2], [b1, b3], :team_b_won, ~D[2026-03-05])
       # t3 with alice loses → 0W/1G = 0%
-      create_game!([alice, t3], [b1, b2], :team_b_won, ~U[2026-03-06 12:00:00.000000Z])
+      create_game!([alice, t3], [b1, b2], :team_b_won, ~D[2026-03-06])
       # t4 with alice wins → 1W/1G = 100%
-      create_game!([alice, t4], [b1, b2], :team_a_won, ~U[2026-03-07 12:00:00.000000Z])
+      create_game!([alice, t4], [b1, b2], :team_a_won, ~D[2026-03-07])
       # t5 with alice wins → 1W/1G = 100%
-      create_game!([alice, t5], [b1, b2], :team_a_won, ~U[2026-03-08 12:00:00.000000Z])
+      create_game!([alice, t5], [b1, b2], :team_a_won, ~D[2026-03-08])
 
       # 7 games × 4 players + 1 game × 5 players = 33 player_results rows.
       await_results(baseline + 33)
@@ -252,15 +252,15 @@ defmodule Fskick.PlayersTest do
       baseline = Repo.aggregate(PlayerResult, :count)
 
       # opp_a: 1 strict win-against (g1), 1 strict loss-against (g2), 1 draw (g3) → 1W/3G = 33%
-      create_game!([alice, b1], [opp_a, opp_b], :team_a_won, ~U[2026-04-01 12:00:00.000000Z])
-      create_game!([alice], [opp_a], :team_b_won, ~U[2026-04-02 12:00:00.000000Z])
-      create_game!([alice], [opp_a], :draw, ~U[2026-04-03 12:00:00.000000Z])
+      create_game!([alice, b1], [opp_a, opp_b], :team_a_won, ~D[2026-04-01])
+      create_game!([alice], [opp_a], :team_b_won, ~D[2026-04-02])
+      create_game!([alice], [opp_a], :draw, ~D[2026-04-03])
       # opp_c: 1W/1G = 100%
-      create_game!([alice], [opp_c], :team_a_won, ~U[2026-04-04 12:00:00.000000Z])
+      create_game!([alice], [opp_c], :team_a_won, ~D[2026-04-04])
       # opp_d, opp_e: each 1W/1G = 100%
-      create_game!([alice, b1], [opp_d, opp_e], :team_a_won, ~U[2026-04-05 12:00:00.000000Z])
+      create_game!([alice, b1], [opp_d, opp_e], :team_a_won, ~D[2026-04-05])
       # opp_b: a second game-against, also strictly won → 2W/2G = 100%
-      create_game!([alice], [opp_b], :team_a_won, ~U[2026-04-06 12:00:00.000000Z])
+      create_game!([alice], [opp_b], :team_a_won, ~D[2026-04-06])
 
       # Row count: 4 + 2 + 2 + 2 + 4 + 2 = 16
       await_results(baseline + 16)
@@ -370,16 +370,16 @@ defmodule Fskick.PlayersTest do
       baseline = Repo.aggregate(PlayerResult, :count)
 
       # t1 with alice: lost g1+g2, won g3 → 2 losses / 3 games
-      create_game!([alice, t1], [o1, o2], :team_b_won, ~U[2026-05-01 12:00:00.000000Z])
-      create_game!([alice, t1], [o1, o2], :team_b_won, ~U[2026-05-02 12:00:00.000000Z])
-      create_game!([alice, t1], [o1, o2], :team_a_won, ~U[2026-05-03 12:00:00.000000Z])
+      create_game!([alice, t1], [o1, o2], :team_b_won, ~D[2026-05-01])
+      create_game!([alice, t1], [o1, o2], :team_b_won, ~D[2026-05-02])
+      create_game!([alice, t1], [o1, o2], :team_a_won, ~D[2026-05-03])
       # t2 with alice: lost g4, drew g7 → 1 loss / 2 games (draw is not a loss)
-      create_game!([alice, t2], [o1, o2], :team_b_won, ~U[2026-05-04 12:00:00.000000Z])
+      create_game!([alice, t2], [o1, o2], :team_b_won, ~D[2026-05-04])
       # t3, t4 with alice lose together; t5 is on the opposing team here
-      create_game!([alice, t3, t4], [o1, o2, t5], :team_b_won, ~U[2026-05-05 12:00:00.000000Z])
+      create_game!([alice, t3, t4], [o1, o2, t5], :team_b_won, ~D[2026-05-05])
       # t5 with alice wins → 0 losses / 1 game (as a teammate)
-      create_game!([alice, t5], [o1, o2], :team_a_won, ~U[2026-05-06 12:00:00.000000Z])
-      create_game!([alice, t2], [o1, o2], :draw, ~U[2026-05-07 12:00:00.000000Z])
+      create_game!([alice, t5], [o1, o2], :team_a_won, ~D[2026-05-06])
+      create_game!([alice, t2], [o1, o2], :draw, ~D[2026-05-07])
 
       # 6 games × 4 players + 1 game × 6 players = 30 player_results rows.
       await_results(baseline + 30)
@@ -453,15 +453,15 @@ defmodule Fskick.PlayersTest do
       baseline = Repo.aggregate(PlayerResult, :count)
 
       # opp_a: alice lost g1+g2, drew g3 → 2 losses-against / 3 games-against
-      create_game!([alice], [opp_a], :team_b_won, ~U[2026-06-01 12:00:00.000000Z])
-      create_game!([alice], [opp_a], :team_b_won, ~U[2026-06-02 12:00:00.000000Z])
-      create_game!([alice], [opp_a], :draw, ~U[2026-06-03 12:00:00.000000Z])
+      create_game!([alice], [opp_a], :team_b_won, ~D[2026-06-01])
+      create_game!([alice], [opp_a], :team_b_won, ~D[2026-06-02])
+      create_game!([alice], [opp_a], :draw, ~D[2026-06-03])
       # opp_b: alice lost → 1 loss-against / 1 game
-      create_game!([alice], [opp_b], :team_b_won, ~U[2026-06-04 12:00:00.000000Z])
+      create_game!([alice], [opp_b], :team_b_won, ~D[2026-06-04])
       # opp_c, opp_d: alice (with b1) lost → each 1 loss-against / 1 game
-      create_game!([alice, b1], [opp_c, opp_d], :team_b_won, ~U[2026-06-05 12:00:00.000000Z])
+      create_game!([alice, b1], [opp_c, opp_d], :team_b_won, ~D[2026-06-05])
       # opp_e: alice won → 0 losses-against / 1 game
-      create_game!([alice], [opp_e], :team_a_won, ~U[2026-06-06 12:00:00.000000Z])
+      create_game!([alice], [opp_e], :team_a_won, ~D[2026-06-06])
 
       # Row count: 2 + 2 + 2 + 2 + 4 + 2 = 14
       await_results(baseline + 14)

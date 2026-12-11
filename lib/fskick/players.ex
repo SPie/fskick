@@ -114,6 +114,33 @@ defmodule Fskick.Players do
     Projection.await(User, user_id, match: &(&1.email == email))
   end
 
+  @doc """
+  Players whose name contains `query` (case-insensitive, surrounding
+  whitespace ignored), sorted by name, at most `:limit` (default 8).
+  Players whose id is in `:exclude` are left out. A blank query matches
+  nothing.
+  """
+  def search_players(query, opts \\ []) when is_binary(query) do
+    exclude = Keyword.get(opts, :exclude, [])
+    limit = Keyword.get(opts, :limit, 8)
+
+    case String.trim(query) do
+      "" ->
+        []
+
+      term ->
+        escaped = String.replace(term, ["\\", "%", "_"], &("\\" <> &1))
+        pattern = "%" <> escaped <> "%"
+
+        Repo.all(
+          from p in Player,
+            where: ilike(p.name, ^pattern) and p.id not in ^exclude,
+            order_by: [asc: p.name],
+            limit: ^limit
+        )
+    end
+  end
+
   def get_player_by_name(name) when is_binary(name) do
     Repo.get_by(Player, name: name)
   end

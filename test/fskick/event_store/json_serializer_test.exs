@@ -98,4 +98,21 @@ defmodule Fskick.EventStore.JsonSerializerTest do
     assert %Fskick.Players.Events.PlayerCreated{name: "Bob"} =
              JsonSerializer.deserialize(json, type: "Elixir.Fskick.Players.Events.PlayerCreated")
   end
+
+  test "decodes a GameCreated stored before created_by existed with a nil created_by" do
+    game_id = Ecto.UUID.generate()
+
+    json =
+      Jason.encode!(%{
+        game_id: game_id,
+        season_id: Ecto.UUID.generate(),
+        played_at: "2025-03-01T19:00:00.000000Z",
+        team_a: [Ecto.UUID.generate()],
+        team_b: [],
+        outcome: "draw"
+      })
+
+    assert %Fskick.Games.Events.GameCreated{game_id: ^game_id, created_by: nil} =
+             JsonSerializer.deserialize(json, type: "Elixir.Fskick.Games.Events.GameCreated")
+  end
 end

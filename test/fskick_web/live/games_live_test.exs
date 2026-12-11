@@ -30,13 +30,14 @@ defmodule FskickWeb.GamesLiveTest do
           team_a_names: [alice.name],
           team_b_names: [bob.name],
           outcome: :team_a_won,
-          played_at: ~U[2026-03-01 19:00:00.000000Z]
+          played_at: ~D[2026-03-01]
         })
 
       draw =
-        game_fixture(%{
-          team_a_names: [bob.name],
-          team_b_names: [],
+        one_sided_game_fixture(%{
+          season_id: season.id,
+          team_a: [bob.id],
+          team_b: [],
           outcome: :draw,
           played_at: ~U[2026-03-08 19:00:00.000000Z]
         })
@@ -106,6 +107,24 @@ defmodule FskickWeb.GamesLiveTest do
       {:ok, view, _html} = live(conn, ~p"/games?season=#{empty.id}")
       assert has_element?(view, "option[selected]", empty.name)
       refute has_element?(view, "#games > div")
+    end
+
+    test "hides the New game button from anonymous visitors", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/games")
+      refute has_element?(view, "#new-game")
+    end
+
+    test "offers a New game button for the selected season", %{
+      conn: conn,
+      empty: empty,
+      season: season
+    } do
+      conn = log_in_user(conn, Fskick.UsersFixtures.user_fixture())
+      {:ok, view, _html} = live(conn, ~p"/games")
+      assert has_element?(view, "#new-game[href='/games/new?season=#{season.id}']")
+
+      view |> element("form[phx-change=change_season]") |> render_change(%{season: empty.id})
+      assert has_element?(view, "#new-game[href='/games/new?season=#{empty.id}']")
     end
   end
 end

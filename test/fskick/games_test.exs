@@ -59,17 +59,32 @@ defmodule Fskick.GamesTest do
       assert {:ok, %CreateGame{outcome: :draw}} = Games.create_game(attrs)
     end
 
-    test "uses the supplied played_at when provided", %{alice: alice, carol: carol} do
-      played_at = ~U[2026-04-01 00:00:00.000000Z]
-
+    test "stores an earlier played_at at 12:00 UTC", %{alice: alice, carol: carol} do
       attrs = %{
         team_a_names: [alice.name],
         team_b_names: [carol.name],
         outcome: :team_a_won,
-        played_at: played_at
+        played_at: ~D[2026-04-01]
       }
 
-      assert {:ok, %CreateGame{played_at: ^played_at}} = Games.create_game(attrs)
+      assert {:ok, %CreateGame{played_at: ~U[2026-04-01 12:00:00.000000Z]}} =
+               Games.create_game(attrs)
+    end
+
+    test "defaults to now and records no acting user", %{alice: alice, carol: carol} do
+      now = DateTime.utc_now()
+
+      attrs = %{team_a_names: [alice.name], team_b_names: [carol.name], outcome: :draw}
+
+      assert {:ok, %CreateGame{played_at: ^now, created_by: nil}} =
+               Games.create_game(attrs, now)
+    end
+
+    test "applies the shared rules: both teams need a player", %{alice: alice} do
+      attrs = %{team_a_names: [alice.name], team_b_names: [], outcome: :draw}
+
+      assert {:error, %Ecto.Changeset{} = changeset} = Games.create_game(attrs)
+      assert "needs at least one player" in errors_on(changeset).team_b
     end
 
     test "resolves an explicit season name", %{alice: alice, carol: carol} do
@@ -161,7 +176,7 @@ defmodule Fskick.GamesTest do
           team_a_names: [bob.name, alice.name],
           team_b_names: [dave.name, carol.name],
           outcome: :team_b_won,
-          played_at: ~U[2026-03-01 19:00:00.000000Z]
+          played_at: ~D[2026-03-01]
         })
 
       newer =
@@ -170,7 +185,7 @@ defmodule Fskick.GamesTest do
           team_a_names: [carol.name],
           team_b_names: [alice.name],
           outcome: :draw,
-          played_at: ~U[2026-03-08 19:00:00.000000Z]
+          played_at: ~D[2026-03-08]
         })
 
       game_fixture(%{
@@ -184,7 +199,7 @@ defmodule Fskick.GamesTest do
 
       assert first.id == newer.game_id
       assert first.outcome == "draw"
-      assert first.played_at == ~U[2026-03-08 19:00:00.000000Z]
+      assert first.played_at == ~U[2026-03-08 12:00:00.000000Z]
       assert team_ids(first, :team_a) == [carol.id]
       assert team_ids(first, :team_b) == [alice.id]
 
@@ -215,10 +230,10 @@ defmodule Fskick.GamesTest do
     end
 
     test "returns no players for an empty team", %{season: season, alice: alice} do
-      game_fixture(%{
-        season_name: season.name,
-        team_a_names: [alice.name],
-        team_b_names: [],
+      one_sided_game_fixture(%{
+        season_id: season.id,
+        team_a: [alice.id],
+        team_b: [],
         outcome: :draw
       })
 
@@ -257,14 +272,14 @@ defmodule Fskick.GamesTest do
       {:ok, bob} = Players.create_player("Bob-#{unique}")
       {:ok, carol} = Players.create_player("Carol-#{unique}")
 
-      played_at = ~U[2026-04-01 00:00:00.000000Z]
+      played_at = ~U[2026-04-01 12:00:00.000000Z]
 
       {:ok, game} =
         Games.create_game(%{
           team_a_names: [alice.name],
           team_b_names: [bob.name],
           outcome: :team_a_won,
-          played_at: played_at
+          played_at: DateTime.to_date(played_at)
         })
 
       %{
@@ -373,7 +388,7 @@ defmodule Fskick.GamesTest do
           team_a_names: [alice.name, bob.name],
           team_b_names: [carol.name],
           outcome: :team_a_won,
-          played_at: ~U[2026-05-01 00:00:00.000000Z]
+          played_at: ~D[2026-05-01]
         })
 
       assert Streaks.last_results(carol.id) == [false]
