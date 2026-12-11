@@ -47,6 +47,7 @@ defmodule Fskick.MixProject do
   defp deps do
     [
       {:phoenix, "~> 1.8.4"},
+      {:tidewave, "~> 0.9", only: :dev},
       {:phoenix_ecto, "~> 4.5"},
       {:ecto_sql, "~> 3.13"},
       {:postgrex, ">= 0.0.0"},
