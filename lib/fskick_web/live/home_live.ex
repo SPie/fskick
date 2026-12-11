@@ -1,6 +1,7 @@
 defmodule FskickWeb.HomeLive do
   use FskickWeb, :live_view
   import FskickWeb.Components.PlayerStatsTable
+  import FskickWeb.Components.SeasonSelect
 
   alias Fskick.Games
   alias Fskick.Players
@@ -54,17 +55,7 @@ defmodule FskickWeb.HomeLive do
       <div class="relative flex items-center justify-center">
         <h2 class="text-center text-md md:text-2xl font-bold">
           Season
-          <form :if={@seasons != []} class="inline" phx-change="change_season">
-            <select name="season" class="bg-gray-900">
-              <option
-                :for={s <- @seasons}
-                value={s.id}
-                selected={@selected_season && s.id == @selected_season.id}
-              >
-                {s.name}{if s.active, do: " ●"}
-              </option>
-            </select>
-          </form>
+          <.season_select :if={@seasons != []} seasons={@seasons} selected={@selected_season} />
         </h2>
         <%= if @current_scope do %>
           <div class="absolute right-0 flex gap-2">

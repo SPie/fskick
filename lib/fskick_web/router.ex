@@ -37,6 +37,7 @@ defmodule FskickWeb.Router do
     live_session :current_user,
       on_mount: [{FskickWeb.UserAuth, :mount_current_scope}] do
       live "/", HomeLive, :home
+      live "/games", GamesLive, :index
       live "/players", PlayersLive, :index
       live "/players/:id", PlayerDetailLive, :show
       live "/streaks", StreaksLive, :show
