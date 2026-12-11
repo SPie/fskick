@@ -48,9 +48,20 @@ defmodule FskickWeb.GamesLive do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope}>
       <div :if={@seasons != []} class="flex flex-col items-center gap-1">
-        <h2 class="text-center text-md md:text-2xl font-bold">
-          Season <.season_select seasons={@seasons} selected={@selected_season} />
-        </h2>
+        <div class="relative flex w-full items-center justify-center">
+          <h2 class="text-center text-md md:text-2xl font-bold">
+            Season <.season_select seasons={@seasons} selected={@selected_season} />
+          </h2>
+          <div :if={@current_scope && @selected_season} class="absolute right-0">
+            <.button
+              id="new-game"
+              variant="link"
+              navigate={~p"/games/new?#{[season: @selected_season.id]}"}
+            >
+              <.icon name="hero-plus" class="size-4" /> New game
+            </.button>
+          </div>
+        </div>
         <p :if={@games_count > 0} id="games-count" class="text-sm">
           {@games_count} {if @games_count == 1, do: "game", else: "games"}
         </p>

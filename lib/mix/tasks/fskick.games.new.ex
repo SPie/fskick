@@ -7,7 +7,7 @@ defmodule Mix.Tasks.Fskick.Games.New do
       mix fskick.games.new --team-a "Alice" --team-b "Bob" --winner b \
           --played-at 2026-04-01 --season "2026"
 
-  Required flags:
+  Required flags (each team needs at least one player):
     --team-a   Comma-separated player names for team A
     --team-b   Comma-separated player names for team B
 
@@ -16,7 +16,9 @@ defmodule Mix.Tasks.Fskick.Games.New do
     --draw         Record the game as a draw
 
   Optional flags:
-    --played-at YYYY-MM-DD  Date the game was played (default: now)
+    --played-at YYYY-MM-DD  Date the game was played, not in the future
+                            (default: today; today is stored with the current
+                            time, an earlier date at 12:00 UTC)
     --season "<name>"        Attach to a specific season (default: active season)
   """
 
@@ -99,14 +101,13 @@ defmodule Mix.Tasks.Fskick.Games.New do
     end
   end
 
-  defp parse_played_at(nil), do: {:ok, DateTime.utc_now()}
+  # `nil` lets the context default to today.
+  defp parse_played_at(nil), do: {:ok, nil}
 
   defp parse_played_at(raw) do
-    with {:ok, date} <- Date.from_iso8601(raw),
-         {:ok, datetime} <- DateTime.new(date, ~T[00:00:00.000000], "Etc/UTC") do
-      {:ok, datetime}
-    else
-      _ -> {:error, "Invalid --played-at #{inspect(raw)}; expected YYYY-MM-DD"}
+    case Date.from_iso8601(raw) do
+      {:ok, date} -> {:ok, date}
+      {:error, _} -> {:error, "Invalid --played-at #{inspect(raw)}; expected YYYY-MM-DD"}
     end
   end
 

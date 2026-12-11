@@ -25,25 +25,25 @@ defmodule Fskick.StreaksTest do
           [alice, bob],
           [carol, dave],
           :team_a_won,
-          ~U[2026-01-01 12:00:00.000000Z]
+          ~D[2026-01-01]
         ),
         create_game!(
           [alice, carol],
           [bob, dave],
           :draw,
-          ~U[2026-01-02 12:00:00.000000Z]
+          ~D[2026-01-02]
         ),
         create_game!(
           [alice, dave],
           [bob, carol],
           :team_b_won,
-          ~U[2026-01-03 12:00:00.000000Z]
+          ~D[2026-01-03]
         ),
         create_game!(
           [alice, bob],
           [carol, dave],
           :team_a_won,
-          ~U[2026-01-04 12:00:00.000000Z]
+          ~D[2026-01-04]
         )
       ]
 

@@ -32,6 +32,7 @@ defmodule FskickWeb.Router do
       live "/players/:id/edit", PlayerEditLive, :edit
       live "/seasons/new", SeasonNewLive, :new
       live "/seasons/:id/edit", SeasonEditLive, :edit
+      live "/games/new", GameNewLive, :new
     end
 
     live_session :current_user,
