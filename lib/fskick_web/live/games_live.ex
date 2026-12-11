@@ -6,6 +6,7 @@ defmodule FskickWeb.GamesLive do
   """
 
   use FskickWeb, :live_view
+  import FskickWeb.Components.SeasonSelect
 
   alias Fskick.Games
   alias Fskick.Seasons
@@ -48,18 +49,7 @@ defmodule FskickWeb.GamesLive do
     <Layouts.app flash={@flash} current_scope={@current_scope}>
       <div :if={@seasons != []} class="flex flex-col items-center gap-1">
         <h2 class="text-center text-md md:text-2xl font-bold">
-          Season
-          <form class="inline" phx-change="change_season">
-            <select name="season" class="bg-gray-900">
-              <option
-                :for={s <- @seasons}
-                value={s.id}
-                selected={@selected_season && s.id == @selected_season.id}
-              >
-                {s.name}{if s.active, do: " ●"}
-              </option>
-            </select>
-          </form>
+          Season <.season_select seasons={@seasons} selected={@selected_season} />
         </h2>
         <p :if={@games_count > 0} id="games-count" class="text-sm">
           {@games_count} {if @games_count == 1, do: "game", else: "games"}
