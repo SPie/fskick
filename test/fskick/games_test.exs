@@ -5,7 +5,6 @@ defmodule Fskick.GamesTest do
   alias Fskick.Games.Commands.AddPlayerToGame
   alias Fskick.Games.Commands.CreateGame
   alias Fskick.Games.PlayerResult
-  alias Fskick.Games.PlayerStats
   alias Fskick.Players
   alias Fskick.Seasons
   alias Fskick.Streaks
@@ -317,17 +316,24 @@ defmodule Fskick.GamesTest do
                Repo.get_by(PlayerResult, player_id: carol.id, game_id: game.game_id)
     end
 
-    test "bumps player_stats for the game's season", %{
+    test "counts towards the player's stats for the game's season", %{
       season: season,
       carol: carol,
       game: game
     } do
-      refute Repo.get_by(PlayerStats, season_id: season.id, player_id: carol.id)
+      assert Enum.find(
+               Players.list_player_stats(season_id: season.id),
+               &(&1.player_id == carol.id)
+             ) ==
+               nil
 
       assert {:ok, _} = Games.add_player_to_game(game.game_id, carol.name, :team_a)
 
-      assert %PlayerStats{wins: 1, games: 1} =
-               Repo.get_by(PlayerStats, season_id: season.id, player_id: carol.id)
+      assert %{wins: 1, games: 1} =
+               Enum.find(
+                 Players.list_player_stats(season_id: season.id),
+                 &(&1.player_id == carol.id)
+               )
     end
 
     test "counts a draw as a win, matching the projector's product rule", %{
@@ -348,8 +354,11 @@ defmodule Fskick.GamesTest do
       assert %PlayerResult{won: true} =
                Repo.get_by(PlayerResult, player_id: carol.id, game_id: drawn.game_id)
 
-      assert %PlayerStats{wins: 1, games: 1} =
-               Repo.get_by(PlayerStats, season_id: season.id, player_id: carol.id)
+      assert %{wins: 1, games: 1} =
+               Enum.find(
+                 Players.list_player_stats(season_id: season.id),
+                 &(&1.player_id == carol.id)
+               )
     end
 
     test "does not count a new game", %{season: season, carol: carol, game: game} do

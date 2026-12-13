@@ -37,9 +37,8 @@ defmodule Fskick.LegacyMigration do
   alias Exqlite.Sqlite3
   alias Fskick.App
   alias Fskick.CQRS.Projection
-  alias Fskick.Games
   alias Fskick.Games.Commands.CreateGame
-  alias Fskick.Games.GameCount
+  alias Fskick.Games.Game
   alias Fskick.Games.PlayerResult
   alias Fskick.Players.Commands.CreatePlayer
   alias Fskick.Players.Player
@@ -252,7 +251,6 @@ defmodule Fskick.LegacyMigration do
 
   defp dispatch_game(%{game_uuid: game_uuid} = game, team_a, team_b, outcome) do
     played_at = parse_datetime(game.played_at)
-    before_count = Games.season_game_count(game.season_uuid)
 
     attrs = %{
       game_id: game_uuid,
@@ -265,8 +263,7 @@ defmodule Fskick.LegacyMigration do
 
     with {:ok, command} <- CreateGame.new(attrs),
          :ok <- dispatch_or_existing(command),
-         {:ok, _row} <-
-           Projection.await(GameCount, game.season_uuid, match: &(&1.total > before_count)) do
+         {:ok, _row} <- Projection.await(Game, game_uuid) do
       :imported
     end
   end

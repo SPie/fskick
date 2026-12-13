@@ -22,7 +22,6 @@ defmodule Fskick.Application do
       Fskick.Seasons.Projectors.Season,
       Fskick.Seasons.ProcessManagers.SoleActiveSeason,
       Fskick.Games.Projectors.Game,
-      Fskick.Games.Projectors.PlayerStats,
       Fskick.Games.Projectors.PlayerResults,
       Fskick.Users.Projectors.User,
       FskickWeb.Endpoint

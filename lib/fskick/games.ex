@@ -17,10 +17,8 @@ defmodule Fskick.Games do
   alias Fskick.Games.Commands.AddPlayerToGame
   alias Fskick.Games.Commands.CreateGame
   alias Fskick.Games.Game
-  alias Fskick.Games.GameCount
   alias Fskick.Games.GameForm
   alias Fskick.Games.PlayerResult
-  alias Fskick.Games.PlayerStats
   alias Fskick.Players
   alias Fskick.Players.Player
   alias Fskick.Repo
@@ -93,8 +91,7 @@ defmodule Fskick.Games do
   (a date, today or earlier), `team_a` and `team_b` (non-empty lists of
   player ids) and `outcome`.
 
-  Returns `{:ok, %CreateGame{}}` once the game, its roster and the season's
-  game count are projected, or:
+  Returns `{:ok, %CreateGame{}}` once the game and its roster are projected, or:
   - `{:error, %Ecto.Changeset{}}` when the input is invalid
   - `{:error, :projection_timeout}` if the read model does not catch up in time
   - `{:error, reason}` for dispatch failures
@@ -105,16 +102,13 @@ defmodule Fskick.Games do
 
   # The path shared by `create_game/2` and `record_game/3`: validates the
   # `GameForm` attrs, dispatches the resulting `CreateGame` and waits for
-  # every projection the overview and the standings read: the game row,
-  # each roster row and the season's game count.
+  # every projection the overview and the standings read: the game row and
+  # each roster row (game counts and standings are derived from those).
   defp insert_game(attrs, created_by, now) do
     with {:ok, command} <- GameForm.command(attrs, created_by, now),
-         before_count = season_game_count(command.season_id),
          :ok <- App.dispatch(command),
          {:ok, _} <- Projection.await(Game, command.game_id),
-         :ok <- await_roster(command),
-         {:ok, _} <-
-           Projection.await(GameCount, command.season_id, match: &(&1.total > before_count)) do
+         :ok <- await_roster(command) do
       {:ok, command}
     end
   end
@@ -182,7 +176,6 @@ defmodule Fskick.Games do
   def add_player_to_game(game_id, player_name, team) do
     with {:ok, game} <- resolve_game(game_id),
          {:ok, player} <- resolve_player(player_name),
-         before_games = player_season_games(game.season_id, player.id),
          {:ok, %AddPlayerToGame{} = command} <-
            AddPlayerToGame.new(%{
              game_id: game.id,
@@ -190,11 +183,7 @@ defmodule Fskick.Games do
              team: team
            }),
          :ok <- App.dispatch(command),
-         {:ok, _} <- Projection.await_by(PlayerResult, player_id: player.id, game_id: game.id),
-         {:ok, _} <-
-           Projection.await_by(PlayerStats, [season_id: game.season_id, player_id: player.id],
-             match: &(&1.games > before_games)
-           ) do
+         {:ok, _} <- Projection.await_by(PlayerResult, player_id: player.id, game_id: game.id) do
       {:ok, command}
     end
   end
@@ -212,14 +201,6 @@ defmodule Fskick.Games do
     case Players.get_player_by_name(String.trim(name)) do
       nil -> {:error, {:player_not_found, name}}
       player -> {:ok, player}
-    end
-  end
-
-  # `player_stats` rows are created lazily, so an absent row means zero.
-  defp player_season_games(season_id, player_id) do
-    case Repo.get_by(PlayerStats, season_id: season_id, player_id: player_id) do
-      nil -> 0
-      %PlayerStats{games: games} -> games
     end
   end
 
@@ -261,27 +242,18 @@ defmodule Fskick.Games do
   defp team_column(:team_b), do: "b"
 
   @doc """
-  Returns the total number of games recorded across all seasons.
-
-  Derived from the per-season `game_counts` rows maintained by
-  `Fskick.Games.Projectors.PlayerStats` — `SUM(total)` across every
-  season that has had at least one game.
+  Returns the total number of games recorded across all seasons, counted
+  from the `games` read model.
   """
   def total_games_count() do
-    Repo.aggregate(GameCount, :sum, :total) || 0
+    Repo.aggregate(Game, :count)
   end
 
   @doc """
-  Returns the number of games recorded in the given season.
-
-  Reads from the `game_counts` row keyed on `season_id`. Returns `0`
-  when the season has had no games (the projector creates the row
-  lazily on first game).
+  Returns the number of games recorded in the given season, counted from
+  the `games` read model. `0` when the season has no games.
   """
   def season_game_count(season_id) do
-    case Repo.get(GameCount, season_id) do
-      nil -> 0
-      %GameCount{total: total} -> total
-    end
+    Repo.aggregate(from(g in Game, where: g.season_id == ^season_id), :count)
   end
 end

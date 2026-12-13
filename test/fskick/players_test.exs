@@ -3,7 +3,6 @@ defmodule Fskick.PlayersTest do
 
   alias Fskick.Games
   alias Fskick.Games.PlayerResult
-  alias Fskick.Games.PlayerStats
   alias Fskick.Players
   alias Fskick.Players.Player
   alias Fskick.Players.PlayerStat
@@ -556,11 +555,11 @@ defmodule Fskick.PlayersTest do
   end
 
   defp do_await_player_stats_games(expected, deadline) do
-    if (Repo.aggregate(PlayerStats, :sum, :games) || 0) >= expected do
+    if Repo.aggregate(PlayerResult, :count) >= expected do
       :ok
     else
       if System.monotonic_time(:millisecond) >= deadline do
-        flunk("PlayerStats projector did not catch up: expected at least #{expected} games")
+        flunk("PlayerResults projector did not catch up: expected at least #{expected} games")
       else
         Process.sleep(25)
         do_await_player_stats_games(expected, deadline)
