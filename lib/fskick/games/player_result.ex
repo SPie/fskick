@@ -6,7 +6,8 @@ defmodule Fskick.Games.PlayerResult do
   used by `Fskick.Streaks` to walk a player's results chronologically.
 
   A `:draw` outcome stores `won: true` for both teams, matching the
-  product rule used by `Fskick.Games.Projectors.PlayerStats`.
+  product rule that a draw ranks like a win. Per-player game and win
+  counts in the rankings are aggregated from these rows.
   """
 
   use Ecto.Schema

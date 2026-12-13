@@ -11,8 +11,9 @@ defmodule Fskick.Games.Projectors.PlayerResults do
   chronological position in every streak.
 
   Draws follow the existing product rule: a `:draw` outcome is recorded
-  as `won: true` for both teams, mirroring
-  `Fskick.Games.Projectors.PlayerStats`.
+  as `won: true` for both teams. Rankings derive wins and games from
+  these rows (`Fskick.Players.list_player_stats/1`), so this is the one
+  place the rule lives.
 
   The `name:` is versioned (`.v1`) so a fresh deployment replays from
   the origin of the event store and backfills `player_results` from

@@ -2,7 +2,7 @@ defmodule Fskick.Players do
   @moduledoc """
   Players context: write side dispatches commands through `Fskick.App`;
   read side queries the `Fskick.Players.Player` projection and, for
-  rankings, joins with `Fskick.Games.PlayerStats`.
+  rankings, aggregates `Fskick.Games.PlayerResult` rows per player.
   """
 
   import Ecto.Query, only: [from: 2, select_merge: 3]
@@ -12,7 +12,6 @@ defmodule Fskick.Players do
   alias Fskick.CQRS.Projection
   alias Fskick.Games
   alias Fskick.Games.PlayerResult
-  alias Fskick.Games.PlayerStats
   alias Fskick.Players.Commands.ChangePlayer
   alias Fskick.Players.Commands.CreatePlayer
   alias Fskick.Players.Commands.RenamePlayer
@@ -167,8 +166,8 @@ defmodule Fskick.Players do
   - `win_ratio = wins / games`
   - `games_ratio = games / total_games`
 
-  A `:draw` outcome counts as a win for both teams (handled by the
-  projector).
+  A `:draw` outcome counts as a win for both teams (stored as
+  `won: true` by the `PlayerResults` projector).
 
   ## Options
 
@@ -177,9 +176,9 @@ defmodule Fskick.Players do
     by `:games`). Players sharing the primary sort value share a position.
     Players without games always rank last, sharing one position.
   - `:season_id` — when present, scopes the stats to a single season:
-    rows come from `Fskick.Games.PlayerStats` filtered to that season,
+    rows are the `Fskick.Games.PlayerResult`s of that season, grouped by player,
     and `games_ratio` is `games / season_total_games`. When omitted,
-    rows are aggregated across all seasons via `GROUP BY player_id` and
+    rows are aggregated across all seasons and
     `games_ratio` is `games / all_time_total_games`. Defaults to
     all-time. The all-time list includes every player: players without
     games appear with zeros and rank last for every sort.
@@ -312,29 +311,30 @@ defmodule Fskick.Players do
   defp load_all_time_rows() do
     Repo.all(
       from p in Player,
-        left_join: s in PlayerStats,
-        on: s.player_id == p.id,
+        left_join: r in PlayerResult,
+        on: r.player_id == p.id,
         group_by: [p.id, p.name],
         select: %{
           player_id: p.id,
           name: p.name,
-          wins: type(coalesce(sum(s.wins), 0), :integer),
-          games: type(coalesce(sum(s.games), 0), :integer)
+          wins: filter(count(r.game_id), r.won),
+          games: count(r.game_id)
         }
     )
   end
 
   defp load_season_rows(season_id) do
     Repo.all(
-      from s in PlayerStats,
+      from r in PlayerResult,
         join: p in Player,
-        on: p.id == s.player_id,
-        where: s.season_id == ^season_id,
+        on: p.id == r.player_id,
+        where: r.season_id == ^season_id,
+        group_by: [r.player_id, p.name],
         select: %{
-          player_id: s.player_id,
+          player_id: r.player_id,
           name: p.name,
-          wins: s.wins,
-          games: s.games
+          wins: filter(count(r.game_id), r.won),
+          games: count(r.game_id)
         }
     )
   end

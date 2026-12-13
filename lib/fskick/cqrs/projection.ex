@@ -39,7 +39,7 @@ defmodule Fskick.CQRS.Projection do
   Like `await/3`, but addresses the row with `Repo.get_by/2` clauses
   instead of a primary key — needed for read models with a composite
   primary key, such as `Fskick.Games.PlayerResult` (`player_id`,
-  `game_id`) and `Fskick.Games.PlayerStats` (`season_id`, `player_id`).
+  `game_id`).
 
   Takes the same `:timeout` and `:match` options as `await/3`.
   """
