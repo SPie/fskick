@@ -13,6 +13,7 @@ defmodule Fskick.Release do
     init_event_stores()
     migrate_event_stores()
     migrate_key_repo()
+    delete_retired_subscriptions()
   end
 
   def rollback(repo, version) do
@@ -50,6 +51,24 @@ defmodule Fskick.Release do
     for event_store <- Application.fetch_env!(@app, :event_stores) do
       config = event_store.config()
       EventStore.Tasks.Migrate.exec(config, quiet: true)
+    end
+  end
+
+  # Projectors that no longer exist leave their persistent subscription behind
+  # in the event store. Deleting is idempotent. Never list a process manager
+  # here: its subscription is what keeps it from re-dispatching commands.
+  @retired_subscriptions ["Fskick.Games.Projectors.PlayerStats.v2"]
+
+  defp delete_retired_subscriptions() do
+    {:ok, _} = Application.ensure_all_started(:eventstore)
+    {:ok, pid} = Fskick.EventStore.start_link()
+
+    try do
+      for name <- @retired_subscriptions do
+        :ok = Fskick.EventStore.delete_all_streams_subscription(name)
+      end
+    after
+      Supervisor.stop(pid)
     end
   end
 
