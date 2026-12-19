@@ -43,7 +43,6 @@ services:
       PHX_HOST: ${PHX_HOST}
       MAIL_API_KEY: ${MAIL_API_KEY}
       MAIL_FROM: ${MAIL_FROM}
-      APP_VERSION: ${APP_VERSION:-dev}
       PORT: 4000
     ports:
       - ${HOST_PORT:-4000}:4000

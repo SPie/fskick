@@ -20,8 +20,6 @@ if System.get_env("PHX_SERVER") do
   config :fskick, FskickWeb.Endpoint, server: true
 end
 
-config :fskick, :version, System.get_env("APP_VERSION", "dev")
-
 config :fskick,
        :repository_url,
        System.get_env("APP_REPOSITORY_URL", "https://github.com/SPie/fskick")
