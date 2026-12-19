@@ -11,6 +11,12 @@ defmodule FskickWeb.Layouts do
   # and other static content.
   embed_templates "layouts/*"
 
+  # Mix is not available in a release, so capture the build environment at compile time.
+  @suffix if Mix.env() == :prod, do: "", else: "-#{Mix.env()}"
+
+  # The version from mix.exs, compiled into the release; non-prod builds are marked (e.g. "3.4.1-dev").
+  defp app_version(), do: (:fskick |> Application.spec(:vsn) |> to_string()) <> @suffix
+
   @doc """
   Renders the app layout: FSKick brand header, content slot, footer with
   Imprint link, and the flash group.
@@ -50,7 +56,7 @@ defmodule FskickWeb.Layouts do
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                {Application.get_env(:fskick, :version, "dev")}
+                {app_version()}
               </a>
             </div>
             <div class="ml-10 flex items-baseline md:space-x-4 text-sm md:text-xl font-medium w-full">
