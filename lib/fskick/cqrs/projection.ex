@@ -74,6 +74,20 @@ defmodule Fskick.CQRS.Projection do
     end)
   end
 
+  @doc """
+  Like `await_absence/3`, but addresses the row with `Repo.get_by/2` clauses
+  — for read models with a composite primary key, such as
+  `Fskick.Games.PlayerResult`.
+
+  Takes the same `:timeout` option as `await_absence/3`.
+  """
+  def await_absence_by(schema, clauses, opts \\ []) do
+    poll(fn -> Repo.get_by(schema, clauses) end, opts, fn
+      nil -> {:halt, :ok}
+      _struct -> :retry
+    end)
+  end
+
   defp poll(fetch, opts, check) do
     timeout = Keyword.get(opts, :timeout, @default_wait_ms)
     deadline = System.monotonic_time(:millisecond) + timeout

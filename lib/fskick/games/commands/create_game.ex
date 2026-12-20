@@ -12,9 +12,9 @@ defmodule Fskick.Games.Commands.CreateGame do
     side) or `:team_b_won` (the populated team lost).
   - team_a empty: symmetric — `:draw` or `:team_a_won`.
 
-  Structural validation lives here: presence of all fields, at least
-  one player total, no duplicate players within or across teams, a
-  valid outcome, and the empty-team outcome constraint. Player and
+  Structural validation lives here: presence of all fields, a valid
+  outcome and the roster rules of `Fskick.Games.RosterRules` (at least
+  one player total, no duplicates, the empty-team outcome constraint). Player and
   season existence is checked at the context layer (read-model
   lookups) before the command is built.
 
@@ -27,6 +27,8 @@ defmodule Fskick.Games.Commands.CreateGame do
   use Ecto.Schema
 
   import Ecto.Changeset
+
+  alias Fskick.Games.RosterRules
 
   @outcomes [:team_a_won, :team_b_won, :draw]
 
@@ -50,67 +52,7 @@ defmodule Fskick.Games.Commands.CreateGame do
     %__MODULE__{}
     |> cast(attrs, [:game_id, :season_id, :played_at, :team_a, :team_b, :outcome, :created_by])
     |> validate_required([:game_id, :season_id, :played_at, :team_a, :team_b, :outcome])
-    |> validate_at_least_one_player()
-    |> validate_outcome_when_team_empty()
-    |> validate_no_duplicate_players(:team_a)
-    |> validate_no_duplicate_players(:team_b)
-    |> validate_no_overlap()
+    |> RosterRules.validate()
     |> apply_action(:insert)
-  end
-
-  defp validate_at_least_one_player(changeset) do
-    team_a = get_field(changeset, :team_a) || []
-    team_b = get_field(changeset, :team_b) || []
-
-    if team_a == [] and team_b == [] do
-      add_error(changeset, :team_a, "at least one team must contain a player")
-    else
-      changeset
-    end
-  end
-
-  defp validate_outcome_when_team_empty(changeset) do
-    team_a = get_field(changeset, :team_a) || []
-    team_b = get_field(changeset, :team_b) || []
-    outcome = get_field(changeset, :outcome)
-
-    cond do
-      team_a != [] and team_b != [] -> changeset
-      team_a == [] and team_b == [] -> changeset
-      team_b == [] and outcome == :team_a_won -> empty_team_win_error(changeset)
-      team_a == [] and outcome == :team_b_won -> empty_team_win_error(changeset)
-      true -> changeset
-    end
-  end
-
-  defp empty_team_win_error(changeset) do
-    add_error(changeset, :outcome, "populated team cannot win without an opponent")
-  end
-
-  defp validate_no_duplicate_players(changeset, field) do
-    case get_field(changeset, field) do
-      list when is_list(list) ->
-        if length(Enum.uniq(list)) == length(list) do
-          changeset
-        else
-          add_error(changeset, field, "contains duplicate players")
-        end
-
-      _ ->
-        changeset
-    end
-  end
-
-  defp validate_no_overlap(changeset) do
-    team_a = get_field(changeset, :team_a) || []
-    team_b = get_field(changeset, :team_b) || []
-
-    case MapSet.intersection(MapSet.new(team_a), MapSet.new(team_b)) |> MapSet.to_list() do
-      [] ->
-        changeset
-
-      _overlap ->
-        add_error(changeset, :team_b, "shares players with team_a")
-    end
   end
 end

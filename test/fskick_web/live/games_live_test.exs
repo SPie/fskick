@@ -114,6 +114,15 @@ defmodule FskickWeb.GamesLiveTest do
       refute has_element?(view, "#new-game")
     end
 
+    test "offers an Edit link on every game to logged-in users only", %{conn: conn, won: won} do
+      {:ok, view, _html} = live(conn, ~p"/games")
+      refute has_element?(view, "#edit-#{won.game_id}")
+
+      conn = log_in_user(conn, Fskick.UsersFixtures.user_fixture())
+      {:ok, view, _html} = live(conn, ~p"/games")
+      assert has_element?(view, "#edit-#{won.game_id}[href='/games/#{won.game_id}/edit']")
+    end
+
     test "offers a New game button for the selected season", %{
       conn: conn,
       empty: empty,

@@ -1,7 +1,7 @@
 defmodule Fskick.Games do
   @moduledoc """
-  Games context: write side dispatches `CreateGame` and
-  `AddPlayerToGame` commands through `Fskick.App`, then waits for the
+  Games context: write side dispatches `CreateGame`, `AddPlayerToGame` and
+  `ChangeGame` commands through `Fskick.App`, then waits for the
   projectors to catch up so the read model is consistent on return.
 
   New games go through `Fskick.Games.GameForm`, whether entered in the web
@@ -15,6 +15,7 @@ defmodule Fskick.Games do
   alias Fskick.App
   alias Fskick.CQRS.Projection
   alias Fskick.Games.Commands.AddPlayerToGame
+  alias Fskick.Games.Commands.ChangeGame
   alias Fskick.Games.Commands.CreateGame
   alias Fskick.Games.Game
   alias Fskick.Games.GameForm
@@ -213,19 +214,160 @@ defmodule Fskick.Games do
   included. Use `team_players/2` to get one team's players.
   """
   def list_season_games(season_id) do
-    roster =
-      from r in PlayerResult,
-        join: p in assoc(r, :player),
-        order_by: [asc: p.name],
-        preload: [player: p]
-
     Repo.all(
       from g in Game,
         where: g.season_id == ^season_id,
         order_by: [desc: g.played_at, desc: g.created_at],
-        preload: [player_results: ^roster]
+        preload: [player_results: ^roster_query()]
     )
   end
+
+  defp roster_query() do
+    from r in PlayerResult,
+      join: p in assoc(r, :player),
+      order_by: [asc: p.name],
+      preload: [player: p]
+  end
+
+  @doc """
+  Returns the game with the given id, its rosters preloaded as
+  `list_season_games/1` does, or `nil` when there is no such game.
+  """
+  def get_game_for_edit(id) when is_binary(id) do
+    with {:ok, uuid} <- Ecto.UUID.cast(id),
+         %Game{} = game <- Repo.get(Game, uuid) do
+      Repo.preload(game, player_results: roster_query())
+    else
+      _ -> nil
+    end
+  end
+
+  @doc """
+  The game editing form without validation, for the initial render: the
+  game's current date, teams and outcome.
+  """
+  def change_game(%Game{} = game) do
+    GameForm.changeset(%{
+      "season_id" => game.season_id,
+      "played_at" => DateTime.to_date(game.played_at),
+      "team_a" => Enum.map(team_players(game, :team_a), & &1.id),
+      "team_b" => Enum.map(team_players(game, :team_b), & &1.id),
+      "outcome" => game.outcome
+    })
+  end
+
+  @doc """
+  The game editing form with the errors a submission would get, marked for
+  display. Dispatches nothing. `attrs` are string-keyed form params.
+  """
+  def validate_game_change(%Game{} = game, attrs, now \\ DateTime.utc_now()) do
+    GameForm.validate_edit(game, attrs, now)
+  end
+
+  @doc """
+  Change a game's outcome, date and rosters on behalf of the user in
+  `scope`, who is stored as `changed_by` on the resulting events.
+
+  `game` is the game as loaded by `get_game_for_edit/1`; `attrs` are the
+  string-keyed `Fskick.Games.GameForm` params — `played_at` (a date, today
+  or earlier), `team_a` and `team_b` (the complete target rosters) and
+  `outcome`. The season cannot be changed. A date left unchanged keeps the
+  stored kickoff time.
+
+  Returns once the projections show the change — the game row, every
+  roster row of the new rosters, and the removal of players no longer in
+  the game:
+  - `{:ok, %ChangeGame{}}` on success
+  - `{:ok, :unchanged}` when nothing differs; nothing is dispatched
+  - `{:error, %Ecto.Changeset{}}` when the input is invalid
+  - `{:error, :projection_timeout}` if the read model does not catch up in time
+  - `{:error, reason}` for dispatch failures
+  """
+  def update_game(
+        %Scope{user: %{id: changed_by}},
+        %Game{} = game,
+        attrs,
+        now \\ DateTime.utc_now()
+      ) do
+    with {:ok, command} <- GameForm.change_command(game, attrs, changed_by, now) do
+      if unchanged?(game, command) do
+        {:ok, :unchanged}
+      else
+        with :ok <- App.dispatch(command),
+             :ok <- await_change(game, command) do
+          {:ok, command}
+        end
+      end
+    end
+  end
+
+  defp unchanged?(%Game{} = game, %ChangeGame{} = command) do
+    game.outcome == Atom.to_string(command.outcome) and
+      DateTime.compare(game.played_at, command.played_at) == :eq and
+      roster_ids(game, :team_a) == MapSet.new(command.team_a) and
+      roster_ids(game, :team_b) == MapSet.new(command.team_b)
+  end
+
+  defp roster_ids(%Game{player_results: results}, team) do
+    column = team_column(team)
+    for(%PlayerResult{team: ^column, player_id: id} <- results, do: id) |> MapSet.new()
+  end
+
+  defp await_change(%Game{} = game, %ChangeGame{} = command) do
+    outcome = Atom.to_string(command.outcome)
+
+    with {:ok, _} <-
+           Projection.await(Game, game.id,
+             match: &(&1.outcome == outcome and same_instant?(&1.played_at, command.played_at))
+           ),
+         :ok <- await_rows(command, :team_a),
+         :ok <- await_rows(command, :team_b) do
+      await_removals(game, command)
+    end
+  end
+
+  # Every player of the new rosters has a row with the new team, result and
+  # kickoff time — the rows of players who stayed are updated by the
+  # outcome and reschedule events, the rows of added players are written.
+  defp await_rows(%ChangeGame{} = command, team) do
+    column = team_column(team)
+    won = won?(command.outcome, team)
+
+    command
+    |> Map.fetch!(team)
+    |> Enum.reduce_while(:ok, fn player_id, :ok ->
+      case Projection.await_by(PlayerResult, [player_id: player_id, game_id: command.game_id],
+             match:
+               &(&1.team == column and &1.won == won and
+                   same_instant?(&1.played_at, command.played_at))
+           ) do
+        {:ok, _} -> {:cont, :ok}
+        error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp await_removals(%Game{player_results: results} = game, %ChangeGame{} = command) do
+    remaining = MapSet.new(command.team_a ++ command.team_b)
+
+    results
+    |> Enum.map(& &1.player_id)
+    |> Enum.reject(&MapSet.member?(remaining, &1))
+    |> Enum.reduce_while(:ok, fn player_id, :ok ->
+      case Projection.await_absence_by(PlayerResult, player_id: player_id, game_id: game.id) do
+        :ok -> {:cont, :ok}
+        error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp same_instant?(left, right), do: DateTime.compare(left, right) == :eq
+
+  # A draw counts as a win for both teams.
+  defp won?(:draw, _team), do: true
+  defp won?(:team_a_won, :team_a), do: true
+  defp won?(:team_b_won, :team_b), do: true
+  defp won?(_outcome, _team), do: false
 
   @doc """
   Returns the players of one team (`:team_a` or `:team_b`) of a game whose

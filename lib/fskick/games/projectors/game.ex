@@ -1,7 +1,8 @@
 defmodule Fskick.Games.Projectors.Game do
   @moduledoc """
   Projects `GameCreated` events into the `games` read model — one row
-  per game carrying the season, kickoff time and outcome.
+  per game carrying the season, kickoff time and outcome — and applies
+  `GameOutcomeChanged` and `GameRescheduled` to it.
 
   This is the lookup surface for `Fskick.Games.add_player_to_game/3`,
   which resolves the game UUID here before dispatching against the
@@ -18,16 +19,33 @@ defmodule Fskick.Games.Projectors.Game do
     repo: Fskick.Repo,
     name: "Fskick.Games.Projectors.Game.v1"
 
+  import Ecto.Query, only: [from: 2]
+
   alias Fskick.Games.Events.GameCreated
+  alias Fskick.Games.Events.GameOutcomeChanged
+  alias Fskick.Games.Events.GameRescheduled
+  alias Fskick.Games.Game
 
   project(%GameCreated{} = event, metadata, fn multi ->
-    Ecto.Multi.insert(multi, :game, %Fskick.Games.Game{
+    Ecto.Multi.insert(multi, :game, %Game{
       id: event.game_id,
       season_id: event.season_id,
       played_at: coerce_datetime(event.played_at),
       outcome: event.outcome,
       created_at: metadata.created_at
     })
+  end)
+
+  project(%GameOutcomeChanged{} = event, _metadata, fn multi ->
+    Ecto.Multi.update_all(multi, :game, from(g in Game, where: g.id == ^event.game_id),
+      set: [outcome: event.outcome]
+    )
+  end)
+
+  project(%GameRescheduled{} = event, _metadata, fn multi ->
+    Ecto.Multi.update_all(multi, :game, from(g in Game, where: g.id == ^event.game_id),
+      set: [played_at: coerce_datetime(event.played_at)]
+    )
   end)
 
   defp coerce_datetime(%DateTime{} = dt), do: dt
