@@ -13,10 +13,8 @@ defmodule Fskick.Schnipo.WinnersForm do
   use Ecto.Schema
 
   import Ecto.Changeset
-  import Ecto.Query, only: [from: 2]
 
-  alias Fskick.Players.Player
-  alias Fskick.Repo
+  alias Fskick.Players.PlayersExist
   alias Fskick.Schnipo.Commands.RecordWinners
 
   @primary_key false
@@ -57,7 +55,7 @@ defmodule Fskick.Schnipo.WinnersForm do
       |> changeset()
       |> validate_required([:won_on])
       |> validate_not_in_future(today)
-      |> validate_players_exist()
+      |> PlayersExist.validate(:player_ids)
 
     if changeset.valid? do
       form = apply_changes(changeset)
@@ -78,16 +76,6 @@ defmodule Fskick.Schnipo.WinnersForm do
   defp validate_not_in_future(changeset, today) do
     validate_change(changeset, :won_on, fn :won_on, date ->
       if Date.after?(date, today), do: [won_on: "can't be in the future"], else: []
-    end)
-  end
-
-  defp validate_players_exist(changeset) do
-    validate_change(changeset, :player_ids, fn :player_ids, ids ->
-      found = Repo.aggregate(from(p in Player, where: p.id in ^ids), :count)
-
-      if found == length(Enum.uniq(ids)),
-        do: [],
-        else: [player_ids: "contains unknown players"]
     end)
   end
 

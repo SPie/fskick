@@ -20,7 +20,7 @@ defmodule Fskick.Games.GameForm do
   import Ecto.Query, only: [from: 2]
 
   alias Fskick.Games.Commands.CreateGame
-  alias Fskick.Players.Player
+  alias Fskick.Players.PlayersExist
   alias Fskick.Repo
   alias Fskick.Seasons.Season
 
@@ -77,8 +77,8 @@ defmodule Fskick.Games.GameForm do
       |> validate_team(:team_b)
       |> validate_not_in_future(today)
       |> validate_season_exists()
-      |> validate_players_exist(:team_a)
-      |> validate_players_exist(:team_b)
+      |> PlayersExist.validate(:team_a)
+      |> PlayersExist.validate(:team_b)
 
     # The command's own rules only run on an otherwise valid form, so a
     # submission never shows the same problem twice.
@@ -108,14 +108,6 @@ defmodule Fskick.Games.GameForm do
       if Repo.exists?(from s in Season, where: s.id == ^id),
         do: [],
         else: [season_id: "does not exist"]
-    end)
-  end
-
-  defp validate_players_exist(changeset, field) do
-    validate_change(changeset, field, fn ^field, ids ->
-      found = Repo.aggregate(from(p in Player, where: p.id in ^ids), :count)
-
-      if found == length(Enum.uniq(ids)), do: [], else: [{field, "contains unknown players"}]
     end)
   end
 
