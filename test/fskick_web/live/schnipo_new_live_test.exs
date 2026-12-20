@@ -22,7 +22,7 @@ defmodule FskickWeb.SchnipoNewLiveTest do
     end
 
     defp search(view, query) do
-      view |> element("#winners-search") |> render_change(%{"query" => query})
+      view |> element("#winners-query") |> render_hook("search", %{"query" => query})
     end
 
     defp add(view, player) do
@@ -49,13 +49,13 @@ defmodule FskickWeb.SchnipoNewLiveTest do
 
       add(view, alice)
       assert has_element?(view, "#winners-players li", alice.name)
-      assert_push_event(view, "schnipo:player-added", %{})
+      assert_push_event(view, "player-picker:added", %{id: "winners"})
 
       # Already chosen players are no longer suggested.
       search(view, "al")
       refute has_element?(view, "#winners-suggestions", alice.name)
 
-      view |> element("#winners-search") |> render_submit(%{"query" => "al"})
+      view |> element("#winners-query") |> render_hook("add_top", %{"query" => "al"})
       assert has_element?(view, "#winners-players li", alfred.name)
 
       view

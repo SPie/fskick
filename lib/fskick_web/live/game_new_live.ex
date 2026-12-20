@@ -2,20 +2,18 @@ defmodule FskickWeb.GameNewLive do
   @moduledoc """
   Records a new game: season, date, both teams and the outcome.
 
-  The teams are held server-side (player ids in `@ids`, chips in streams)
-  and merged into the form params on every validation, so they never travel
-  as form inputs. Each team's search box belongs to its own small form
-  (placed outside the game form and referenced through the input's `form`
-  attribute), so typing searches and Enter adds the top match without
-  submitting the game. The outcome is three radio inputs styled as toggle
-  buttons; the panels preview how the game will look on `/games`.
+  Each team is a `FskickWeb.Components.PlayerPicker`; its player ids are
+  kept in `@ids` (reported by the picker) and merged into the form params on
+  every validation, so they never travel as form inputs. The outcome is three
+  radio inputs styled as toggle buttons; the panels preview how the game will
+  look on `/games`.
   """
 
   use FskickWeb, :live_view
 
   alias Fskick.Games
-  alias Fskick.Players
   alias Fskick.Seasons
+  alias FskickWeb.Components.PlayerPicker
 
   @teams %{"team_a" => :team_a, "team_b" => :team_b}
 
@@ -40,58 +38,13 @@ defmodule FskickWeb.GameNewLive do
        today: today,
        params: form_params,
        ids: %{team_a: [], team_b: []},
-       suggesting: %{team_a: false, team_b: false},
        submitted: false,
        form: to_form(Games.change_new_game(form_params), as: :game)
-     )
-     |> stream(:team_a, [])
-     |> stream(:team_b, [])
-     |> stream(:suggestions_team_a, [])
-     |> stream(:suggestions_team_b, [])}
+     )}
   end
 
   def handle_event("validate", %{"game" => params}, socket) do
     {:noreply, socket |> assign(:params, params) |> validate()}
-  end
-
-  def handle_event("search", %{"team" => team, "query" => query}, socket) do
-    team = Map.fetch!(@teams, team)
-    players = Players.search_players(query, exclude: all_ids(socket))
-
-    {:noreply,
-     socket
-     |> stream(suggestions(team), players, reset: true)
-     |> update(:suggesting, &Map.put(&1, team, players != []))}
-  end
-
-  # Enter in a search box. Searches again rather than trusting the shown
-  # suggestions, which may lag behind the typed text by the debounce.
-  def handle_event("add_top", %{"team" => team, "query" => query}, socket) do
-    team = Map.fetch!(@teams, team)
-
-    case Players.search_players(query, exclude: all_ids(socket), limit: 1) do
-      [player] -> {:noreply, add_player(socket, team, player)}
-      [] -> {:noreply, socket}
-    end
-  end
-
-  def handle_event("add_player", %{"team" => team, "id" => id}, socket) do
-    team = Map.fetch!(@teams, team)
-
-    case Players.get_player(id) do
-      nil -> {:noreply, socket}
-      player -> {:noreply, add_player(socket, team, player)}
-    end
-  end
-
-  def handle_event("remove_player", %{"team" => team, "id" => id}, socket) do
-    team = Map.fetch!(@teams, team)
-
-    {:noreply,
-     socket
-     |> update(:ids, &Map.update!(&1, team, fn ids -> List.delete(ids, id) end))
-     |> stream_delete_by_dom_id(team, "#{team}-#{id}")
-     |> validate()}
   end
 
   def handle_event("save", %{"game" => params}, socket) do
@@ -119,18 +72,10 @@ defmodule FskickWeb.GameNewLive do
     end
   end
 
-  defp add_player(socket, team, player) do
-    if player.id in all_ids(socket) do
-      socket
-    else
-      socket
-      |> update(:ids, &Map.update!(&1, team, fn ids -> ids ++ [player.id] end))
-      |> stream_insert(team, player)
-      |> stream(suggestions(team), [], reset: true)
-      |> update(:suggesting, &Map.put(&1, team, false))
-      |> push_event("game:player-added", %{team: team})
-      |> validate()
-    end
+  # A team's picker reports its chosen players.
+  def handle_info({PlayerPicker, id, ids}, socket) do
+    team = Map.fetch!(@teams, id)
+    {:noreply, socket |> update(:ids, &Map.put(&1, team, ids)) |> validate()}
   end
 
   defp validate(socket) do
@@ -142,11 +87,6 @@ defmodule FskickWeb.GameNewLive do
     %{ids: ids, params: params} = socket.assigns
     Map.merge(params, %{"team_a" => ids.team_a, "team_b" => ids.team_b})
   end
-
-  defp all_ids(socket), do: socket.assigns.ids.team_a ++ socket.assigns.ids.team_b
-
-  defp suggestions(:team_a), do: :suggestions_team_a
-  defp suggestions(:team_b), do: :suggestions_team_b
 
   def render(assigns) do
     assigns =
@@ -193,9 +133,7 @@ defmodule FskickWeb.GameNewLive do
             <.team_panel
               team={:team_a}
               label="Team A"
-              players={@streams.team_a}
-              suggestions={@streams.suggestions_team_a}
-              suggesting={@suggesting.team_a}
+              exclude={@ids.team_b}
               result={result(@outcome, :team_a)}
               errors={if @submitted, do: @form[:team_a].errors, else: []}
             />
@@ -227,9 +165,7 @@ defmodule FskickWeb.GameNewLive do
             <.team_panel
               team={:team_b}
               label="Team B"
-              players={@streams.team_b}
-              suggestions={@streams.suggestions_team_b}
-              suggesting={@suggesting.team_b}
+              exclude={@ids.team_a}
               result={result(@outcome, :team_b)}
               errors={if @submitted, do: @form[:team_b].errors, else: []}
             />
@@ -251,37 +187,14 @@ defmodule FskickWeb.GameNewLive do
             <.button variant="link" navigate={~p"/games?#{[season: @season_id]}"}>Cancel</.button>
           </div>
         </.form>
-
-        <%!-- Targets of the search inputs' `form` attribute; must not nest in #game_form. --%>
-        <form :if={@seasons != []} id="team_a-search" phx-change="search" phx-submit="add_top">
-          <input type="hidden" name="team" value="team_a" />
-        </form>
-        <form :if={@seasons != []} id="team_b-search" phx-change="search" phx-submit="add_top">
-          <input type="hidden" name="team" value="team_b" />
-        </form>
       </div>
-
-      <script :type={Phoenix.LiveView.ColocatedHook} name=".TeamSearch">
-        export default {
-          mounted() {
-            this.handleEvent("game:player-added", ({team}) => {
-              if (this.el.dataset.team === team) {
-                this.el.value = ""
-                this.el.focus()
-              }
-            })
-          }
-        }
-      </script>
     </Layouts.app>
     """
   end
 
   attr :team, :atom, required: true
   attr :label, :string, required: true
-  attr :players, :any, required: true, doc: "the team's chip stream"
-  attr :suggestions, :any, required: true, doc: "the team's suggestion stream"
-  attr :suggesting, :boolean, required: true
+  attr :exclude, :list, required: true, doc: "player ids that cannot join this team"
   attr :result, :atom, values: [:won, :lost, :draw, nil], required: true
   attr :errors, :list, required: true
 
@@ -301,61 +214,7 @@ defmodule FskickWeb.GameNewLive do
         <span :if={@result == :won} aria-hidden="true">🏆</span> {@label}
       </h2>
 
-      <ul id={"#{@team}-players"} phx-update="stream" class="flex min-h-8 flex-wrap gap-2">
-        <li id={"#{@team}-empty"} class="hidden text-sm opacity-60 only:block">No players yet</li>
-        <li
-          :for={{dom_id, player} <- @players}
-          id={dom_id}
-          class="flex items-center gap-1 rounded-full bg-gray-700 py-1 pr-1 pl-3"
-        >
-          {player.name}
-          <button
-            type="button"
-            phx-click="remove_player"
-            phx-value-team={@team}
-            phx-value-id={player.id}
-            aria-label={"Remove #{player.name}"}
-            class="rounded-full p-0.5 hover:bg-gray-500"
-          >
-            <.icon name="hero-x-mark" class="size-4" />
-          </button>
-        </li>
-      </ul>
-
-      <div class="relative">
-        <input
-          id={"#{@team}-query"}
-          type="search"
-          name="query"
-          form={"#{@team}-search"}
-          placeholder="Add player…"
-          autocomplete="off"
-          phx-debounce="150"
-          phx-hook=".TeamSearch"
-          data-team={@team}
-          class="input w-full"
-        />
-        <ul
-          id={"#{@team}-suggestions"}
-          phx-update="stream"
-          class={[
-            "absolute z-10 mt-1 w-full overflow-hidden rounded-md border border-gray-500 bg-gray-900 shadow-lg",
-            !@suggesting && "hidden"
-          ]}
-        >
-          <li :for={{dom_id, player} <- @suggestions} id={dom_id}>
-            <button
-              type="button"
-              phx-click="add_player"
-              phx-value-team={@team}
-              phx-value-id={player.id}
-              class="w-full px-3 py-2 text-left hover:bg-gray-700"
-            >
-              {player.name}
-            </button>
-          </li>
-        </ul>
-      </div>
+      <.live_component module={PlayerPicker} id={to_string(@team)} exclude={@exclude} />
 
       <p :for={msg <- @errors} class="flex items-center gap-2 text-sm text-error">
         <.icon name="hero-exclamation-circle" class="size-5" />
