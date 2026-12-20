@@ -64,6 +64,7 @@ defmodule FskickWeb.Layouts do
               <.link navigate={~p"/games"} class="pr-3 py-2 rounded-md">Games</.link>
               <.link navigate={~p"/players"} class="pr-3 py-2 rounded-md">Players</.link>
               <.link navigate="/streaks" class="pr-3 py-2 rounded-md">Streaks</.link>
+              <.link navigate={~p"/schnipo"} class="pr-3 py-2 rounded-md">Schnipo</.link>
             </div>
             <div class="ml-auto flex items-center space-x-3 md:px-5 px-3 text-sm md:text-lg whitespace-nowrap">
               <%= if @current_scope && @current_scope.user do %>

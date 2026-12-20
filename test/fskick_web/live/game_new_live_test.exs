@@ -37,7 +37,7 @@ defmodule FskickWeb.GameNewLiveTest do
     end
 
     defp search(view, team, query) do
-      view |> element("##{team}-search") |> render_change(%{"team" => team, "query" => query})
+      view |> element("##{team}-query") |> render_hook("search", %{"query" => query})
     end
 
     defp add(view, team, player) do
@@ -84,7 +84,7 @@ defmodule FskickWeb.GameNewLiveTest do
 
       assert chip?(view, "team_a", alice)
       refute has_element?(view, "#team_a-suggestions:not(.hidden)")
-      assert_push_event(view, "game:player-added", %{team: :team_a})
+      assert_push_event(view, "player-picker:added", %{id: "team_a"})
 
       # A player already on a team is no longer suggested for either team.
       search(view, "team_b", "al")
@@ -95,9 +95,7 @@ defmodule FskickWeb.GameNewLiveTest do
     test "Enter adds the top match", %{conn: conn, alfred: alfred} do
       {:ok, view, _html} = live(conn, ~p"/games/new")
 
-      view
-      |> element("#team_b-search")
-      |> render_submit(%{"team" => "team_b", "query" => "al"})
+      view |> element("#team_b-query") |> render_hook("add_top", %{"query" => "al"})
 
       assert chip?(view, "team_b", alfred)
     end
