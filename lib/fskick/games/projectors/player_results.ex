@@ -1,7 +1,8 @@
 defmodule Fskick.Games.Projectors.PlayerResults do
   @moduledoc """
-  Projects `GameCreated` and `PlayerAddedToGame` events into the
-  `player_results` read model — one row per (player, game) carrying the
+  Projects the game events (`GameCreated`, `PlayerAddedToGame` and the
+  edits `GameOutcomeChanged`, `GameRescheduled`, `PlayerRemovedFromGame`)
+  into the `player_results` read model — one row per (player, game) carrying the
   player's outcome and the game's `played_at`. Backs `Fskick.Streaks`
   (last-N circles, longest winning/losing streak, current ongoing
   streaks) and the teammate/opponent self-joins in `Fskick.Players`.
@@ -25,8 +26,13 @@ defmodule Fskick.Games.Projectors.PlayerResults do
     repo: Fskick.Repo,
     name: "Fskick.Games.Projectors.PlayerResults.v1"
 
+  import Ecto.Query, only: [from: 2]
+
   alias Fskick.Games.Events.GameCreated
+  alias Fskick.Games.Events.GameOutcomeChanged
+  alias Fskick.Games.Events.GameRescheduled
   alias Fskick.Games.Events.PlayerAddedToGame
+  alias Fskick.Games.Events.PlayerRemovedFromGame
   alias Fskick.Games.PlayerResult
 
   project(%GameCreated{} = event, _metadata, fn multi ->
@@ -53,8 +59,50 @@ defmodule Fskick.Games.Projectors.PlayerResults do
         team: team_column(team),
         won: won?(event.outcome, team)
       },
-      on_conflict: :nothing,
+      # A player moved to the other team arrives as a removal from one team
+      # and an addition to the other, in either order: the addition takes
+      # over the row, and the removal only deletes the team it names.
+      on_conflict: {:replace, [:season_id, :played_at, :team, :won]},
       conflict_target: [:player_id, :game_id]
+    )
+  end)
+
+  # The edit events below are facts about one game, so each updates the
+  # game's rows by `game_id` (and team) and none needs the roster. They give
+  # the same rows in any order: a row added with the new outcome and
+  # `played_at` is already what these updates would make it, and a row about
+  # to be removed is deleted afterwards either way.
+  project(%GameOutcomeChanged{} = event, _metadata, fn multi ->
+    Enum.reduce([:team_a, :team_b], multi, fn team, acc ->
+      Ecto.Multi.update_all(
+        acc,
+        {:outcome, team},
+        from(r in PlayerResult,
+          where: r.game_id == ^event.game_id and r.team == ^team_column(team)
+        ),
+        set: [won: won?(event.outcome, team)]
+      )
+    end)
+  end)
+
+  project(%GameRescheduled{} = event, _metadata, fn multi ->
+    Ecto.Multi.update_all(
+      multi,
+      :played_at,
+      from(r in PlayerResult, where: r.game_id == ^event.game_id),
+      set: [played_at: coerce_datetime(event.played_at)]
+    )
+  end)
+
+  project(%PlayerRemovedFromGame{} = event, _metadata, fn multi ->
+    Ecto.Multi.delete_all(
+      multi,
+      :player_result,
+      from(r in PlayerResult,
+        where:
+          r.game_id == ^event.game_id and r.player_id == ^event.player_id and
+            r.team == ^team_column(team_tag(event.team))
+      )
     )
   end)
 

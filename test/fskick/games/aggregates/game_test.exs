@@ -3,9 +3,13 @@ defmodule Fskick.Games.Aggregates.GameTest do
 
   alias Fskick.Games.Aggregates.Game
   alias Fskick.Games.Commands.AddPlayerToGame
+  alias Fskick.Games.Commands.ChangeGame
   alias Fskick.Games.Commands.CreateGame
   alias Fskick.Games.Events.GameCreated
+  alias Fskick.Games.Events.GameOutcomeChanged
+  alias Fskick.Games.Events.GameRescheduled
   alias Fskick.Games.Events.PlayerAddedToGame
+  alias Fskick.Games.Events.PlayerRemovedFromGame
 
   describe "execute/2 with CreateGame" do
     test "emits GameCreated when aggregate is uninitialised" do
@@ -168,6 +172,151 @@ defmodule Fskick.Games.Aggregates.GameTest do
       state = Game.apply(state, Game.execute(state, cmd))
 
       assert {:error, :already_in_game} = Game.execute(state, cmd)
+    end
+  end
+
+  describe "execute/2 with ChangeGame" do
+    setup do
+      alice = Ecto.UUID.generate()
+      bob = Ecto.UUID.generate()
+      carol = Ecto.UUID.generate()
+      editor = Ecto.UUID.generate()
+      played_at = ~U[2026-04-01 12:00:00.000000Z]
+
+      state =
+        Game.apply(%Game{}, %GameCreated{
+          game_id: Ecto.UUID.generate(),
+          season_id: Ecto.UUID.generate(),
+          played_at: played_at,
+          team_a: [alice],
+          team_b: [bob],
+          outcome: "team_a_won"
+        })
+
+      command = %ChangeGame{
+        game_id: state.game_id,
+        played_at: played_at,
+        team_a: [alice],
+        team_b: [bob],
+        outcome: :team_a_won,
+        changed_by: editor
+      }
+
+      %{
+        state: state,
+        command: command,
+        alice: alice,
+        bob: bob,
+        carol: carol,
+        editor: editor,
+        played_at: played_at
+      }
+    end
+
+    test "rejects when the game has never been created", %{command: command} do
+      assert {:error, :not_found} = Game.execute(%Game{}, command)
+    end
+
+    test "emits nothing when nothing differs", %{state: state, command: command} do
+      assert Game.execute(state, command) == []
+    end
+
+    test "emits GameOutcomeChanged for a new outcome", %{
+      state: state,
+      command: command,
+      editor: editor
+    } do
+      assert [%GameOutcomeChanged{outcome: "draw", changed_by: ^editor} = event] =
+               Game.execute(state, %{command | outcome: :draw})
+
+      assert event.game_id == state.game_id
+    end
+
+    test "emits GameRescheduled for a new kickoff time", %{
+      state: state,
+      command: command,
+      editor: editor
+    } do
+      played_at = ~U[2026-03-20 12:00:00.000000Z]
+
+      assert [%GameRescheduled{played_at: ^played_at, changed_by: ^editor}] =
+               Game.execute(state, %{command | played_at: played_at})
+    end
+
+    test "compares the kickoff time as an instant once the state was rebuilt from JSON", %{
+      state: state,
+      command: command,
+      played_at: played_at
+    } do
+      # The event store hands the datetime back as the ISO string it stored.
+      state = %{state | played_at: DateTime.to_iso8601(played_at)}
+
+      assert Game.execute(state, command) == []
+    end
+
+    test "emits PlayerRemovedFromGame and PlayerAddedToGame, stamped with the target state", %{
+      state: state,
+      command: command,
+      bob: bob,
+      carol: carol
+    } do
+      played_at = ~U[2026-03-20 12:00:00.000000Z]
+      command = %{command | team_b: [carol], outcome: :team_b_won, played_at: played_at}
+
+      events = Game.execute(state, command)
+
+      assert Enum.any?(events, &match?(%GameOutcomeChanged{outcome: "team_b_won"}, &1))
+      assert Enum.any?(events, &match?(%GameRescheduled{played_at: ^played_at}, &1))
+
+      assert [%PlayerRemovedFromGame{player_id: ^bob, team: "team_b"}] =
+               Enum.filter(events, &match?(%PlayerRemovedFromGame{}, &1))
+
+      assert [
+               %PlayerAddedToGame{
+                 player_id: ^carol,
+                 team: "team_b",
+                 outcome: "team_b_won",
+                 played_at: ^played_at,
+                 season_id: season_id
+               }
+             ] = Enum.filter(events, &match?(%PlayerAddedToGame{}, &1))
+
+      assert season_id == state.season_id
+    end
+
+    test "moves a player to the other team with a removal and an addition", %{
+      state: state,
+      command: command,
+      alice: alice,
+      bob: bob
+    } do
+      command = %{command | team_a: [], team_b: [bob, alice]}
+
+      events = Game.execute(state, command)
+
+      assert [%PlayerRemovedFromGame{player_id: ^alice, team: "team_a"}] =
+               Enum.filter(events, &match?(%PlayerRemovedFromGame{}, &1))
+
+      assert [%PlayerAddedToGame{player_id: ^alice, team: "team_b"}] =
+               Enum.filter(events, &match?(%PlayerAddedToGame{}, &1))
+    end
+
+    test "replaying the emitted events gives the target state, in either order", %{
+      state: state,
+      command: command,
+      alice: alice,
+      bob: bob,
+      carol: carol
+    } do
+      command = %{command | team_a: [bob], team_b: [alice, carol], outcome: :draw}
+      events = Game.execute(state, command)
+
+      for ordered <- [events, Enum.reverse(events)] do
+        replayed = Enum.reduce(ordered, state, &Game.apply(&2, &1))
+
+        assert replayed.roster == %{bob => :team_a, alice => :team_b, carol => :team_b}
+        assert replayed.outcome == "draw"
+      end
     end
   end
 end

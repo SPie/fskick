@@ -22,6 +22,9 @@ defmodule FskickWeb.Components.PlayerPicker do
   - `id` — required; prefixes the DOM ids (`<id>-players`, `<id>-query`,
     `<id>-suggestions`) and identifies the picker in the message above.
   - `exclude` — player ids that cannot be chosen here, e.g. the other team's.
+  - `players` — the players the picker starts with (read once, when it is
+    first rendered; the parent already knows their ids, so nothing is sent
+    for them), for editing an existing selection.
   - `placeholder` — the search box placeholder.
   - `debounce` — milliseconds without typing before a search runs (default
     `400`), so fast typing sends one query, not one per character.
@@ -36,20 +39,26 @@ defmodule FskickWeb.Components.PlayerPicker do
   def update(assigns, socket) do
     {:ok,
      socket
-     |> setup(assigns.id)
+     |> setup(assigns.id, Map.get(assigns, :players, []))
      |> assign(Map.take(assigns, [:id, :exclude, :placeholder, :debounce]))}
   end
 
   # One-time setup, on the first update: the stream DOM ids need the
   # component id, so the streams cannot be configured in `mount/1`.
-  defp setup(%{assigns: %{ids: _}} = socket, _id), do: socket
+  defp setup(%{assigns: %{ids: _}} = socket, _id, _players), do: socket
 
-  defp setup(socket, id) do
+  defp setup(socket, id, players) do
     socket
-    |> assign(ids: [], suggesting: false, exclude: [], placeholder: "Add player…", debounce: 400)
+    |> assign(
+      ids: Enum.map(players, & &1.id),
+      suggesting: false,
+      exclude: [],
+      placeholder: "Add player…",
+      debounce: 400
+    )
     |> stream_configure(:players, dom_id: &"#{id}-player-#{&1.id}")
     |> stream_configure(:suggestions, dom_id: &"#{id}-suggestion-#{&1.id}")
-    |> stream(:players, [])
+    |> stream(:players, players)
     |> stream(:suggestions, [])
   end
 

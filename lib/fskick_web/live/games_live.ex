@@ -73,11 +73,20 @@ defmodule FskickWeb.GamesLive do
           id={dom_id}
           class="rounded-lg border border-gray-500"
         >
-          <div class="border-b border-gray-500 py-2 text-center font-bold">
+          <div class="relative border-b border-gray-500 py-2 text-center font-bold">
             {Calendar.strftime(game.played_at, "%d.%m.%Y")}
             <span :if={game.outcome == "draw"} class="draw ml-2 font-normal">
               Draw
             </span>
+            <.link
+              :if={@current_scope}
+              id={"edit-#{game.id}"}
+              navigate={~p"/games/#{game.id}/edit"}
+              aria-label="Edit game"
+              class="absolute top-1/2 right-3 -translate-y-1/2 font-normal opacity-70 hover:opacity-100"
+            >
+              <.icon name="hero-pencil-square" class="size-4" />
+            </.link>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2">
             <.team

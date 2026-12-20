@@ -3,6 +3,7 @@ defmodule Fskick.Router do
 
   alias Fskick.Games.Aggregates.Game
   alias Fskick.Games.Commands.AddPlayerToGame
+  alias Fskick.Games.Commands.ChangeGame
   alias Fskick.Games.Commands.CreateGame
   alias Fskick.Players.Aggregates.Player
   alias Fskick.Players.Commands.ChangePlayer
@@ -32,7 +33,7 @@ defmodule Fskick.Router do
   dispatch([CreateSeason, ChangeSeason, ActivateSeason, DeactivateSeason], to: Season)
 
   identify(Game, by: :game_id, prefix: "game-")
-  dispatch([CreateGame, AddPlayerToGame], to: Game)
+  dispatch([CreateGame, AddPlayerToGame, ChangeGame], to: Game)
 
   identify(Winners, by: :year, prefix: "schnipo-")
   dispatch(RecordWinners, to: Winners)
