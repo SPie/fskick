@@ -23,6 +23,8 @@ defmodule FskickWeb.Components.PlayerPicker do
     `<id>-suggestions`) and identifies the picker in the message above.
   - `exclude` — player ids that cannot be chosen here, e.g. the other team's.
   - `placeholder` — the search box placeholder.
+  - `debounce` — milliseconds without typing before a search runs (default
+    `400`), so fast typing sends one query, not one per character.
 
       <.live_component module={PlayerPicker} id="winners" />
   """
@@ -35,7 +37,7 @@ defmodule FskickWeb.Components.PlayerPicker do
     {:ok,
      socket
      |> setup(assigns.id)
-     |> assign(Map.take(assigns, [:id, :exclude, :placeholder]))}
+     |> assign(Map.take(assigns, [:id, :exclude, :placeholder, :debounce]))}
   end
 
   # One-time setup, on the first update: the stream DOM ids need the
@@ -44,7 +46,7 @@ defmodule FskickWeb.Components.PlayerPicker do
 
   defp setup(socket, id) do
     socket
-    |> assign(ids: [], suggesting: false, exclude: [], placeholder: "Add player…")
+    |> assign(ids: [], suggesting: false, exclude: [], placeholder: "Add player…", debounce: 400)
     |> stream_configure(:players, dom_id: &"#{id}-player-#{&1.id}")
     |> stream_configure(:suggestions, dom_id: &"#{id}-suggestion-#{&1.id}")
     |> stream(:players, [])
@@ -140,6 +142,7 @@ defmodule FskickWeb.Components.PlayerPicker do
           phx-hook=".PlayerPicker"
           phx-target={@myself}
           data-picker={@id}
+          data-debounce={@debounce}
           class="input w-full"
         />
         <ul
@@ -169,14 +172,14 @@ defmodule FskickWeb.Components.PlayerPicker do
           mounted() {
             let timer
 
-            // Typing searches after a short pause. Stopping the event keeps
+            // Typing searches once it pauses for `data-debounce` milliseconds. Stopping the event keeps
             // an enclosing form's phx-change from validating on every key.
             this.el.addEventListener("input", (event) => {
               event.stopPropagation()
               clearTimeout(timer)
               timer = setTimeout(() => {
                 this.pushEventTo(this.el, "search", {query: this.el.value})
-              }, 150)
+              }, Number(this.el.dataset.debounce))
             })
 
             // Enter adds the top match instead of submitting an enclosing form.

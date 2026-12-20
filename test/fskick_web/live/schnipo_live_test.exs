@@ -13,32 +13,34 @@ defmodule FskickWeb.SchnipoLiveTest do
     %{alice: alice, bob: bob}
   end
 
-  test "lists the years newest first with only the year and the winners", %{
-    conn: conn,
-    alice: alice,
-    bob: bob
-  } do
-    old = unique_year()
-    new = old + 1
-    schnipo_fixture(old, [bob.id, alice.id])
-    schnipo_fixture(new, [bob.id])
+  describe "publicly visible" do
+    test "lists the years newest first with only the year and the winners", %{
+      conn: conn,
+      alice: alice,
+      bob: bob
+    } do
+      old = unique_year()
+      new = old + 1
+      schnipo_fixture(old, [bob.id, alice.id])
+      schnipo_fixture(new, [bob.id])
 
-    {:ok, view, html} = live(conn, ~p"/schnipo")
+      {:ok, view, html} = live(conn, ~p"/schnipo")
 
-    assert [^new, ^old] =
-             view
-             |> render()
-             |> LazyHTML.from_fragment()
-             |> LazyHTML.query("#winners .year")
-             |> Enum.map(&(&1 |> LazyHTML.text() |> String.trim() |> String.to_integer()))
+      assert [^new, ^old] =
+               view
+               |> render()
+               |> LazyHTML.from_fragment()
+               |> LazyHTML.query("#winners .year")
+               |> Enum.map(&(&1 |> LazyHTML.text() |> String.trim() |> String.to_integer()))
 
-    assert has_element?(view, "#winners a[href='/players/#{alice.id}']", alice.name)
-    refute html =~ "#{old}-"
-  end
+      assert has_element?(view, "#winners a[href='/players/#{alice.id}']", alice.name)
+      refute html =~ "#{old}-"
+    end
 
-  test "shows the add button to logged-in users only", %{conn: conn} do
-    {:ok, view, _html} = live(conn, ~p"/schnipo")
-    refute has_element?(view, "#new-schnipo")
+    test "shows the add button to logged-in users only", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/schnipo")
+      refute has_element?(view, "#new-schnipo")
+    end
   end
 
   describe "logged in" do
