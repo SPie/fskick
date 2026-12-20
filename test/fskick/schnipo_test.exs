@@ -25,7 +25,13 @@ defmodule Fskick.SchnipoTest do
 
       assert entry.year == year
       assert entry.won_on == Date.new!(year, 12, 24)
-      assert entry.player_ids == [alice.id, bob.id]
+
+      assert [alice.id, bob.id] |> Enum.sort() ==
+               entry
+               |> Repo.preload(:players)
+               |> Map.fetch!(:players)
+               |> Enum.map(& &1.id)
+               |> Enum.sort()
     end
 
     test "rejects a year that already has an entry", %{scope: scope, alice: alice, bob: bob} do

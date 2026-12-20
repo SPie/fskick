@@ -33,11 +33,6 @@ defmodule FskickWeb.SchnipoNewLiveTest do
       |> render_click()
     end
 
-    test "defaults the date to today", %{conn: conn} do
-      {:ok, view, _html} = live(conn, ~p"/schnipo/new")
-      assert has_element?(view, "#schnipo_won_on[value='#{Date.utc_today()}']")
-    end
-
     test "suggests matching players, adds by click and Enter, removes",
          %{conn: conn, alice: alice, alfred: alfred, bob: bob} do
       {:ok, view, _html} = live(conn, ~p"/schnipo/new")

@@ -3,9 +3,11 @@ defmodule Fskick.Schnipo.Winners do
   Read-model schema for one year's Schnipo winners.
 
   Written by `Fskick.Schnipo.Projectors.Winners` in response to
-  `Fskick.Schnipo.Events.WinnersRecorded`. The winners are stored as player
-  ids (no foreign keys, as with every projected table) and resolved to
-  players at read time; `players` is filled by `Fskick.Schnipo.list_winners/0`.
+  `Fskick.Schnipo.Events.WinnersRecorded`. The winning players are rows of
+  `Fskick.Schnipo.WinnerPlayer`, reachable through the `:players`
+  association. The association is Ecto metadata only: projected tables carry
+  no database foreign keys, because projectors are independent subscriptions
+  with no ordering guarantee between them.
   """
 
   use Ecto.Schema
@@ -13,8 +15,10 @@ defmodule Fskick.Schnipo.Winners do
   @primary_key {:year, :integer, autogenerate: false}
   schema "schnipo_winners" do
     field :won_on, :date
-    field :player_ids, {:array, :binary_id}, default: []
     field :created_at, :utc_datetime_usec
-    field :players, {:array, :any}, virtual: true, default: []
+
+    many_to_many :players, Fskick.Players.Player,
+      join_through: Fskick.Schnipo.WinnerPlayer,
+      join_keys: [year: :year, player_id: :id]
   end
 end

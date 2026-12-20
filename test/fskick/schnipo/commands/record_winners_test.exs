@@ -38,7 +38,6 @@ defmodule Fskick.Schnipo.Commands.RecordWinnersTest do
       Repo.insert!(%Winners{
         year: 2024,
         won_on: ~D[2024-12-25],
-        player_ids: [],
         created_at: DateTime.utc_now()
       })
 

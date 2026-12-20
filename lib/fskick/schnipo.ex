@@ -68,23 +68,13 @@ defmodule Fskick.Schnipo do
 
   @doc """
   Returns every year's entry, newest year first, each with its `:players`
-  (sorted by name) resolved from the read model.
+  (sorted by name) preloaded.
   """
   def list_winners() do
-    winners = Repo.all(from e in Winners, order_by: [desc: e.year])
-    ids = winners |> Enum.flat_map(& &1.player_ids) |> Enum.uniq()
-
-    players =
-      Repo.all(from p in Player, where: p.id in ^ids, order_by: [asc: p.name])
-      |> Map.new(&{&1.id, &1})
-
-    Enum.map(winners, fn entry ->
-      sorted =
-        entry.player_ids
-        |> Enum.flat_map(&List.wrap(players[&1]))
-        |> Enum.sort_by(& &1.name)
-
-      %{entry | players: sorted}
-    end)
+    Repo.all(
+      from w in Winners,
+        order_by: [desc: w.year],
+        preload: [players: ^from(p in Player, order_by: p.name)]
+    )
   end
 end

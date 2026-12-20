@@ -1,7 +1,9 @@
 defmodule Fskick.Schnipo.Projectors.Winners do
   @moduledoc """
   Projects `WinnersRecorded` events into the `schnipo_winners` read model,
-  one row per year.
+  one row per year, and one `schnipo_winner_players` row per winning player.
+  Both are written in one `Ecto.Multi`, so a year never appears without its
+  winners.
   """
 
   use Commanded.Projections.Ecto,
@@ -9,16 +11,22 @@ defmodule Fskick.Schnipo.Projectors.Winners do
     repo: Fskick.Repo,
     name: "Fskick.Schnipo.Projectors.Winners.v1"
 
-  alias Fskick.Schnipo.Winners
   alias Fskick.Schnipo.Events.WinnersRecorded
+  alias Fskick.Schnipo.WinnerPlayer
+  alias Fskick.Schnipo.Winners
 
   project(%WinnersRecorded{} = event, metadata, fn multi ->
-    Ecto.Multi.insert(multi, :entry, %Winners{
+    multi
+    |> Ecto.Multi.insert(:winners, %Winners{
       year: event.year,
       won_on: coerce_date(event.won_on),
-      player_ids: event.player_ids,
       created_at: metadata.created_at
     })
+    |> Ecto.Multi.insert_all(
+      :players,
+      WinnerPlayer,
+      Enum.map(event.player_ids, &%{year: event.year, player_id: &1})
+    )
   end)
 
   defp coerce_date(%Date{} = date), do: date
