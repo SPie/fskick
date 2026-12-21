@@ -13,6 +13,8 @@ defmodule FskickWeb.SchnipoEditLive do
 
   use FskickWeb, :live_view
 
+  import FskickWeb.Components.DeleteConfirm
+
   alias Fskick.Schnipo
   alias FskickWeb.Components.PlayerPicker
 
@@ -172,32 +174,7 @@ defmodule FskickWeb.SchnipoEditLive do
           </div>
         </.form>
 
-        <section id="delete-schnipo-section" class="mt-10 border-t border-gray-500 pt-4">
-          <.button
-            :if={!@confirm_delete}
-            id="delete-schnipo"
-            variant="link"
-            class="inline-block rounded-md px-3 py-1 text-error shadow-[0_0_4px_rgb(0_0_0/0.6)]"
-            phx-click="ask_delete"
-          >
-            <.icon name="hero-trash" class="size-4" /> Delete Schnipo entry
-          </.button>
-          <div :if={@confirm_delete} id="confirm-delete" class="flex flex-col gap-3">
-            <p class="text-error">Delete this Schnipo entry? This cannot be undone.</p>
-            <div class="flex gap-2">
-              <.button
-                id="confirm-delete-button"
-                variant="link"
-                class="inline-block rounded-md px-3 py-1 font-semibold text-error shadow-[0_0_4px_rgb(0_0_0/0.6)]"
-                phx-click="delete"
-                phx-disable-with="Deleting..."
-              >
-                Yes, delete
-              </.button>
-              <.button id="cancel-delete" variant="link" phx-click="cancel_delete">Cancel</.button>
-            </div>
-          </div>
-        </section>
+        <.delete_confirm id="schnipo" noun="Schnipo entry" confirming={@confirm_delete} />
       </div>
     </Layouts.app>
     """
