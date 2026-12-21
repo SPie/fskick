@@ -183,4 +183,16 @@ defmodule Fskick.Schnipo do
         preload: [players: ^from(p in Player, order_by: p.name)]
     )
   end
+
+  @doc """
+  Returns the years in which the player won the tournament, newest first.
+  """
+  def list_player_wins(player_id) when is_binary(player_id) do
+    Repo.all(
+      from w in WinnerPlayer,
+        where: w.player_id == ^player_id,
+        order_by: [desc: w.year],
+        select: w.year
+    )
+  end
 end

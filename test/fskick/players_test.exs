@@ -537,6 +537,64 @@ defmodule Fskick.PlayersTest do
     end
   end
 
+  describe "list_season_titles/1" do
+    setup do
+      unique = System.unique_integer([:positive])
+      {:ok, old} = Seasons.create_season("old-#{unique}")
+      {:ok, current} = Seasons.create_season("current-#{unique}")
+      {:ok, empty} = Seasons.create_season("empty-#{unique}")
+      {:ok, alice} = Players.create_player("Alice-#{unique}")
+      {:ok, bob} = Players.create_player("Bob-#{unique}")
+      %{old: old, current: current, empty: empty, alice: alice, bob: bob}
+    end
+
+    test "lists inactive seasons the player finished first in", ctx do
+      create_season_game!(ctx.old, [ctx.alice], [ctx.bob], :team_a_won)
+      {:ok, _} = Seasons.activate_season(ctx.current.name)
+
+      assert [season] = Players.list_season_titles(ctx.alice.id)
+      assert season.id == ctx.old.id
+      assert Players.list_season_titles(ctx.bob.id) == []
+    end
+
+    test "excludes the active season", ctx do
+      create_season_game!(ctx.current, [ctx.alice], [ctx.bob], :team_a_won)
+      {:ok, _} = Seasons.activate_season(ctx.current.name)
+
+      assert Players.list_season_titles(ctx.alice.id) == []
+    end
+
+    test "counts every season when none is active", ctx do
+      create_season_game!(ctx.current, [ctx.alice], [ctx.bob], :team_a_won)
+
+      assert [%{id: id}] = Players.list_season_titles(ctx.alice.id)
+      assert id == ctx.current.id
+    end
+
+    test "gives tied players the title", ctx do
+      create_season_game!(ctx.old, [ctx.alice], [ctx.bob], :draw)
+
+      assert [_] = Players.list_season_titles(ctx.alice.id)
+      assert [_] = Players.list_season_titles(ctx.bob.id)
+    end
+
+    test "skips seasons without games", ctx do
+      assert Players.list_season_titles(ctx.alice.id) == []
+    end
+  end
+
+  defp create_season_game!(season, team_a, team_b, outcome) do
+    {:ok, command} =
+      Games.create_game(%{
+        season_name: season.name,
+        team_a_names: Enum.map(team_a, & &1.name),
+        team_b_names: Enum.map(team_b, & &1.name),
+        outcome: outcome
+      })
+
+    command
+  end
+
   defp create_game!(team_a, team_b, outcome, played_at) do
     {:ok, command} =
       Games.create_game(%{

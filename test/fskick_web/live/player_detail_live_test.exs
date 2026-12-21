@@ -101,4 +101,51 @@ defmodule FskickWeb.PlayerDetailLiveTest do
       assert has_element?(view, "#edit-player")
     end
   end
+
+  describe "trophy hall" do
+    test "is hidden for a player without trophies", %{conn: conn} do
+      {:ok, player} = Players.create_player("Alice")
+
+      {:ok, view, _html} = live(conn, ~p"/players/#{player.id}")
+
+      refute has_element?(view, "#trophy-hall")
+    end
+
+    test "lists Schnipo years and finished seasons", %{conn: conn} do
+      {:ok, player} = Players.create_player("Alice #{System.unique_integer([:positive])}")
+      {:ok, other} = Players.create_player("Bob #{System.unique_integer([:positive])}")
+      {:ok, season} = Fskick.Seasons.create_season("Winter #{System.unique_integer([:positive])}")
+      year = Fskick.SchnipoFixtures.unique_year()
+      Fskick.SchnipoFixtures.schnipo_fixture(year, [player.id])
+
+      Fskick.GamesFixtures.game_fixture(%{
+        season_name: season.name,
+        team_a_names: [player.name],
+        team_b_names: [other.name],
+        outcome: :team_a_won
+      })
+
+      {:ok, view, _html} = live(conn, ~p"/players/#{player.id}")
+
+      assert has_element?(view, "#schnipo-titles", Integer.to_string(year))
+      assert has_element?(view, "#season-titles", season.name)
+    end
+
+    test "leaves out the active season", %{conn: conn} do
+      {:ok, player} = Players.create_player("Alice #{System.unique_integer([:positive])}")
+      {:ok, other} = Players.create_player("Bob #{System.unique_integer([:positive])}")
+      {:ok, season} = Fskick.Seasons.create_season("Summer #{System.unique_integer([:positive])}")
+      {:ok, _} = Fskick.Seasons.activate_season(season.name)
+
+      Fskick.GamesFixtures.game_fixture(%{
+        team_a_names: [player.name],
+        team_b_names: [other.name],
+        outcome: :team_a_won
+      })
+
+      {:ok, view, _html} = live(conn, ~p"/players/#{player.id}")
+
+      refute has_element?(view, "#trophy-hall")
+    end
+  end
 end

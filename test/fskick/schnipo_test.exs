@@ -180,4 +180,16 @@ defmodule Fskick.SchnipoTest do
       assert Schnipo.get_winners_for_edit(year + 5000) == nil
     end
   end
+
+  describe "list_player_wins/1" do
+    test "returns only the player's years, newest first", %{scope: scope, alice: alice, bob: bob} do
+      year = unique_year()
+      {:ok, _} = Schnipo.record_winners(scope, attrs(year, [alice.id]))
+      {:ok, _} = Schnipo.record_winners(scope, attrs(year + 1, [alice.id, bob.id]))
+      {:ok, _} = Schnipo.record_winners(scope, attrs(year + 2, [bob.id]))
+
+      assert Schnipo.list_player_wins(alice.id) == [year + 1, year]
+      assert Schnipo.list_player_wins(bob.id) == [year + 2, year + 1]
+    end
+  end
 end
