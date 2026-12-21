@@ -4,8 +4,9 @@ defmodule Fskick.Schnipo do
 
   This is deliberately separate from games — nothing here touches
   `player_results`, standings or streaks. Winners are entered through
-  `Fskick.Schnipo.WinnersForm` and recorded once per year; there is no edit
-  or delete.
+  `Fskick.Schnipo.WinnersForm` and recorded once per year; an entry's date
+  (within its year) and winners can be changed afterwards, but there is no
+  delete.
   """
 
   import Ecto.Query, only: [from: 2]
@@ -14,6 +15,8 @@ defmodule Fskick.Schnipo do
   alias Fskick.CQRS.Projection
   alias Fskick.Players.Player
   alias Fskick.Repo
+  alias Fskick.Schnipo.Commands.ChangeSchnipoEntry
+  alias Fskick.Schnipo.WinnerPlayer
   alias Fskick.Schnipo.Winners
   alias Fskick.Schnipo.WinnersForm
   alias Fskick.Users.Scope
@@ -64,6 +67,109 @@ defmodule Fskick.Schnipo do
       other ->
         other
     end
+  end
+
+  @doc """
+  Returns the entry of `year` with its `:players` preloaded as
+  `list_winners/0` does, or `nil` when there is no such entry. `year` may be
+  an integer or a string.
+  """
+  def get_winners_for_edit(year) do
+    with {year, ""} <- parse_year(year),
+         %Winners{} = entry <- Repo.get(Winners, year) do
+      Repo.preload(entry, players: from(p in Player, order_by: p.name))
+    else
+      _ -> nil
+    end
+  end
+
+  defp parse_year(year) when is_integer(year), do: {year, ""}
+  defp parse_year(year) when is_binary(year), do: Integer.parse(year)
+
+  @doc """
+  The winners form for editing `entry` without validation, for the initial
+  render: the entry's current date and winners.
+  """
+  def change_winners(%Winners{} = entry) do
+    WinnersForm.changeset(%{
+      "won_on" => entry.won_on,
+      "player_ids" => Enum.map(entry.players, & &1.id)
+    })
+  end
+
+  @doc """
+  The winners form for editing `entry` with the errors a submission would
+  get, marked for display. Dispatches nothing.
+  """
+  def validate_winners_change(%Winners{} = entry, attrs, today \\ Date.utc_today()) do
+    WinnersForm.validate_edit(entry, attrs, today)
+  end
+
+  @doc """
+  Change an entry's date and winners on behalf of the user in `scope`, who is
+  stored as `changed_by` on the resulting events.
+
+  `entry` is the entry as loaded by `get_winners_for_edit/1`; `attrs` are the
+  `Fskick.Schnipo.WinnersForm` params. The year cannot be changed, so the
+  date must stay in it (and not be in the future).
+
+  Returns once the projection shows the change — the date, every winner of
+  the new list, and the removal of players no longer in it:
+  - `{:ok, %ChangeSchnipoEntry{}}` on success
+  - `{:ok, :unchanged}` when nothing differs; nothing is dispatched
+  - `{:error, %Ecto.Changeset{}}` when the input is invalid
+  - `{:error, :projection_timeout}` if the read model does not catch up in time
+  - `{:error, reason}` for dispatch failures
+  """
+  def update_winners(
+        %Scope{user: %{id: changed_by}},
+        %Winners{} = entry,
+        attrs,
+        today \\ Date.utc_today()
+      ) do
+    with {:ok, command} <- WinnersForm.change_command(entry, attrs, changed_by, today) do
+      if unchanged?(entry, command) do
+        {:ok, :unchanged}
+      else
+        with :ok <- App.dispatch(command),
+             :ok <- await_change(entry, command) do
+          {:ok, command}
+        end
+      end
+    end
+  end
+
+  defp unchanged?(%Winners{} = entry, %ChangeSchnipoEntry{} = command) do
+    entry.won_on == command.won_on and
+      MapSet.new(entry.players, & &1.id) == MapSet.new(command.player_ids)
+  end
+
+  defp await_change(%Winners{} = entry, %ChangeSchnipoEntry{} = command) do
+    with {:ok, _} <- Projection.await(Winners, entry.year, match: &(&1.won_on == command.won_on)),
+         :ok <- await_players(command) do
+      await_removals(entry, command)
+    end
+  end
+
+  defp await_players(%ChangeSchnipoEntry{year: year, player_ids: player_ids}) do
+    Enum.reduce_while(player_ids, :ok, fn player_id, :ok ->
+      case Projection.await_by(WinnerPlayer, year: year, player_id: player_id) do
+        {:ok, _} -> {:cont, :ok}
+        error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp await_removals(%Winners{players: players, year: year}, %ChangeSchnipoEntry{} = command) do
+    players
+    |> Enum.map(& &1.id)
+    |> Enum.reject(&(&1 in command.player_ids))
+    |> Enum.reduce_while(:ok, fn player_id, :ok ->
+      case Projection.await_absence_by(WinnerPlayer, year: year, player_id: player_id) do
+        :ok -> {:cont, :ok}
+        error -> {:halt, error}
+      end
+    end)
   end
 
   @doc """

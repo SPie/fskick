@@ -11,7 +11,15 @@ defmodule Fskick.SchnipoFixtures do
   A year no earlier test used. The in-memory event store outlives a test's
   sandbox, and a year can only be recorded once, so tests cannot share years.
   """
-  def unique_year(), do: 1000 + rem(System.unique_integer([:positive]), 1000)
+  def unique_year() do
+    # A counter of its own (created in `test_helper.exs`): the VM's unique
+    # integers also advance for every generated name, so they wrap around the
+    # year range too quickly and hand out the same year twice.
+    counter = :persistent_term.get(__MODULE__)
+    # Steps of four leave the following years free for tests that need a
+    # neighbouring year ("newer than").
+    1000 + 4 * rem(:atomics.add_get(counter, 1, 1), 2000)
+  end
 
   @doc "Record winners for `year` (in January) through the context."
   def schnipo_fixture(year, player_ids) do

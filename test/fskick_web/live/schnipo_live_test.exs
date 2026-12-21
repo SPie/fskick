@@ -41,6 +41,12 @@ defmodule FskickWeb.SchnipoLiveTest do
       {:ok, view, _html} = live(conn, ~p"/schnipo")
       refute has_element?(view, "#new-schnipo")
     end
+
+    test "shows no edit link to anonymous visitors", %{conn: conn, alice: alice} do
+      schnipo_fixture(unique_year(), [alice.id])
+      {:ok, view, _html} = live(conn, ~p"/schnipo")
+      refute has_element?(view, "a[aria-label='Edit Schnipo winners']")
+    end
   end
 
   describe "logged in" do
@@ -49,6 +55,21 @@ defmodule FskickWeb.SchnipoLiveTest do
     test "shows the add button", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/schnipo")
       assert has_element?(view, "#new-schnipo[href='/schnipo/new']")
+    end
+  end
+
+  describe "logged in, with an entry" do
+    setup :register_and_log_in_user
+
+    test "links each card to its edit page", %{conn: conn, alice: alice} do
+      year = unique_year()
+      schnipo_fixture(year, [alice.id])
+      {:ok, view, _html} = live(conn, ~p"/schnipo")
+
+      assert has_element?(
+               view,
+               "#winners-#{year} a[aria-label='Edit Schnipo winners'][href='/schnipo/#{year}/edit']"
+             )
     end
   end
 

@@ -33,8 +33,16 @@ defmodule FskickWeb.SchnipoLive do
           id={dom_id}
           class="rounded-lg border border-gray-500"
         >
-          <div class="year border-b border-gray-500 py-2 text-center font-bold">
+          <div class="year relative border-b border-gray-500 py-2 text-center font-bold">
             {entry.year}
+            <.link
+              :if={@current_scope}
+              navigate={~p"/schnipo/#{entry.year}/edit"}
+              aria-label="Edit Schnipo winners"
+              class="absolute top-1/2 right-3 -translate-y-1/2 font-normal opacity-70 hover:opacity-100"
+            >
+              <.icon name="hero-pencil-square" class="size-4" />
+            </.link>
           </div>
           <ul class="winners p-3 text-center">
             <li :for={player <- entry.players}>

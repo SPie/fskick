@@ -21,6 +21,7 @@ defmodule Fskick.Schnipo.Commands.RecordWinners do
   import Ecto.Query, only: [from: 2]
 
   alias Fskick.Repo
+  alias Fskick.Schnipo.WinnerRules
   alias Fskick.Schnipo.Winners
 
   @primary_key false
@@ -41,22 +42,10 @@ defmodule Fskick.Schnipo.Commands.RecordWinners do
     %__MODULE__{}
     |> cast(attrs, [:won_on, :player_ids, :created_by])
     |> validate_required([:won_on])
-    |> validate_players()
+    |> WinnerRules.validate()
     |> put_year()
     |> validate_year_available()
     |> apply_action(:insert)
-  end
-
-  defp validate_players(changeset) do
-    case get_field(changeset, :player_ids) do
-      ids when ids in [nil, []] ->
-        add_error(changeset, :player_ids, "needs at least one player")
-
-      ids ->
-        if length(Enum.uniq(ids)) == length(ids),
-          do: changeset,
-          else: add_error(changeset, :player_ids, "contains duplicate players")
-    end
   end
 
   defp put_year(changeset) do
