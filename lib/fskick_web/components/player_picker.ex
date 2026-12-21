@@ -5,7 +5,9 @@ defmodule FskickWeb.Components.PlayerPicker do
 
   It shows the chosen players as removable chips and a search box
   (case-insensitive substring via `Fskick.Players.search_players/2`) whose
-  suggestions are added by click, or by Enter for the top match. The chosen
+  suggestions are added by click, or by keyboard: arrow keys and Tab move a
+  highlight through them and Enter adds the highlighted one (or the top match
+  when none is). The chosen
   ids are held server-side, never sent as form inputs: whenever they change
   the component sends its parent LiveView
 
@@ -52,6 +54,7 @@ defmodule FskickWeb.Components.PlayerPicker do
     |> assign(
       ids: Enum.map(players, & &1.id),
       suggesting: false,
+      error: nil,
       exclude: [],
       placeholder: "Add player…",
       debounce: 400
@@ -68,7 +71,34 @@ defmodule FskickWeb.Components.PlayerPicker do
     {:noreply,
      socket
      |> stream(:suggestions, players, reset: true)
-     |> assign(:suggesting, players != [])}
+     |> assign(suggesting: players != [], error: nil)}
+  end
+
+  # Escape or a click outside the suggestions.
+  def handle_event("close", _params, socket) do
+    {:noreply, assign(socket, :suggesting, false)}
+  end
+
+  # Enter while the suggestions are closed: the typed text must be the full
+  # name of a player that can still be chosen, otherwise it is refused.
+  def handle_event("add_exact", %{"query" => query}, socket) do
+    name = query |> String.trim() |> String.downcase()
+
+    match =
+      query
+      |> Players.search_players(exclude: taken(socket), limit: 100)
+      |> Enum.find(&(String.downcase(&1.name) == name))
+
+    case match do
+      nil when name == "" ->
+        {:noreply, socket}
+
+      nil ->
+        {:noreply, assign(socket, :error, "No available player named “#{String.trim(query)}”")}
+
+      player ->
+        {:noreply, add_player(socket, player)}
+    end
   end
 
   # Enter in the search box. Searches again rather than trusting the shown
@@ -105,7 +135,7 @@ defmodule FskickWeb.Components.PlayerPicker do
       |> update(:ids, &(&1 ++ [player.id]))
       |> stream_insert(:players, player)
       |> stream(:suggestions, [], reset: true)
-      |> assign(:suggesting, false)
+      |> assign(suggesting: false, error: nil)
       |> push_event("player-picker:added", %{id: socket.assigns.id})
       |> notify()
     end
@@ -154,9 +184,11 @@ defmodule FskickWeb.Components.PlayerPicker do
           data-debounce={@debounce}
           class="input w-full"
         />
+        <p :if={@error} id={"#{@id}-error"} class="mt-1 text-sm text-error">{@error}</p>
         <ul
           id={"#{@id}-suggestions"}
           phx-update="stream"
+          role="listbox"
           class={[
             "absolute z-10 mt-1 w-full overflow-hidden rounded-md border border-gray-500 bg-gray-900 shadow-lg",
             !@suggesting && "hidden"
@@ -165,10 +197,12 @@ defmodule FskickWeb.Components.PlayerPicker do
           <li :for={{dom_id, player} <- @streams.suggestions} id={dom_id}>
             <button
               type="button"
+              role="option"
+              tabindex="-1"
               phx-click="add_player"
               phx-target={@myself}
               phx-value-id={player.id}
-              class="w-full px-3 py-2 text-left hover:bg-gray-700"
+              class="w-full px-3 py-2 text-left hover:bg-gray-700 data-[active]:bg-blue-600 data-[active]:font-semibold data-[active]:text-white data-[active]:shadow-[inset_4px_0_0_0_var(--color-blue-300)]"
             >
               {player.name}
             </button>
@@ -180,6 +214,53 @@ defmodule FskickWeb.Components.PlayerPicker do
         export default {
           mounted() {
             let timer
+            let active = -1
+
+            const list = () => document.getElementById(`${this.el.dataset.picker}-suggestions`)
+            const items = () => Array.from(list().querySelectorAll("button"))
+            const visible = () => !list().classList.contains("hidden") && items().length > 0
+
+            // Highlights one suggestion (or none for -1).
+            const highlight = (index) => {
+              active = index
+              items().forEach((item, i) => {
+                if (i === index) {
+                  item.setAttribute("data-active", "")
+                  item.setAttribute("aria-selected", "true")
+                  item.scrollIntoView({block: "nearest"})
+                } else {
+                  item.removeAttribute("data-active")
+                  item.setAttribute("aria-selected", "false")
+                }
+              })
+            }
+
+            const close = () => {
+              highlight(-1)
+              this.pushEventTo(this.el, "close", {})
+            }
+
+            // A click outside the picker closes the suggestions.
+            this.outside = (event) => {
+              if (visible() && !this.el.parentElement.parentElement.contains(event.target)) close()
+            }
+            document.addEventListener("mousedown", this.outside)
+
+            // Escape closes the suggestions wherever the focus is (listened for on the document,
+            // in the capture phase, so nothing else can swallow it first).
+            this.escape = (event) => {
+              if (event.key === "Escape" && visible()) {
+                event.preventDefault()
+                event.stopPropagation()
+                clearTimeout(timer)
+                close()
+              }
+            }
+            document.addEventListener("keydown", this.escape, true)
+
+            // New results never keep a stale highlight.
+            this.observer = new MutationObserver(() => { active = -1 })
+            this.observer.observe(list(), {childList: true})
 
             // Typing searches once it pauses for `data-debounce` milliseconds. Stopping the event keeps
             // an enclosing form's phx-change from validating on every key.
@@ -191,12 +272,32 @@ defmodule FskickWeb.Components.PlayerPicker do
               }, Number(this.el.dataset.debounce))
             })
 
-            // Enter adds the top match instead of submitting an enclosing form.
+            // Arrow keys and Tab move through the suggestions; Enter adds the highlighted one, or the
+            // top match when none is highlighted, instead of submitting an enclosing form.
             this.el.addEventListener("keydown", (event) => {
-              if (event.key === "Enter") {
+              const count = visible() ? items().length : 0
+              const down = event.key === "ArrowDown" || (event.key === "Tab" && !event.shiftKey)
+              const up = event.key === "ArrowUp" || (event.key === "Tab" && event.shiftKey)
+
+              if (count > 0 && (down || up)) {
+                const next = down ? active + 1 : active - 1
+                const isTab = event.key === "Tab"
+
+                // Tab past either end leaves the field as usual.
+                if (isTab && (next >= count || next < 0)) return
+
+                event.preventDefault()
+                highlight(Math.max(0, Math.min(count - 1, next)))
+              } else if (event.key === "Enter") {
                 event.preventDefault()
                 clearTimeout(timer)
-                this.pushEventTo(this.el, "add_top", {query: this.el.value})
+                if (count > 0 && active >= 0) {
+                  items()[active].click()
+                } else if (count > 0) {
+                  this.pushEventTo(this.el, "add_top", {query: this.el.value})
+                } else {
+                  this.pushEventTo(this.el, "add_exact", {query: this.el.value})
+                }
               }
             })
 
@@ -206,6 +307,11 @@ defmodule FskickWeb.Components.PlayerPicker do
                 this.el.focus()
               }
             })
+          },
+          destroyed() {
+            document.removeEventListener("mousedown", this.outside)
+            document.removeEventListener("keydown", this.escape, true)
+            if (this.observer) this.observer.disconnect()
           }
         }
       </script>
