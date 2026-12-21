@@ -6,6 +6,7 @@ defmodule FskickWeb.PlayerDetailLive do
 
   alias Fskick.Games
   alias Fskick.Players
+  alias Fskick.Schnipo
   alias Fskick.Streaks
 
   @allowed_sorts ~w(points wins games win_ratio)
@@ -31,6 +32,7 @@ defmodule FskickWeb.PlayerDetailLive do
          )
          |> load_stats()
          |> load_streak()
+         |> load_trophies()
          |> load_favorite_team()
          |> load_favorite_opponents()}
     end
@@ -92,6 +94,15 @@ defmodule FskickWeb.PlayerDetailLive do
       last_results: Streaks.last_results(player_id, 5),
       longest_win: Streaks.longest_streak(player_id, :win),
       longest_loss: Streaks.longest_streak(player_id, :loss)
+    )
+  end
+
+  defp load_trophies(socket) do
+    player_id = socket.assigns.player.id
+
+    assign(socket,
+      schnipo_titles: Schnipo.list_player_wins(player_id),
+      season_titles: Players.list_season_titles(player_id)
     )
   end
 
@@ -164,6 +175,28 @@ defmodule FskickWeb.PlayerDetailLive do
               <div class="my-2">{@longest_win} won games</div>
               <div class="my-2">{@longest_loss} lost games</div>
             </div>
+          </div>
+        </div>
+
+        <div :if={@schnipo_titles != [] or @season_titles != []} id="trophy-hall" class="my-5">
+          <h3 class="text-left text-sm md:text-xl font-bold">Trophy Hall</h3>
+
+          <div :if={@season_titles != []} class="my-3 px-6">
+            <h4 class="font-bold">Seasons</h4>
+            <ul id="season-titles" class="flex flex-wrap gap-x-4 gap-y-2 my-2">
+              <li :for={season <- @season_titles}>
+                🏅 <.link navigate={~p"/?season=#{season.id}"} class="link">{season.name}</.link>
+              </li>
+            </ul>
+          </div>
+
+          <div :if={@schnipo_titles != []} class="my-3 px-6">
+            <h4 class="font-bold">Schnipo</h4>
+            <ul id="schnipo-titles" class="flex flex-wrap gap-x-4 gap-y-2 my-2">
+              <li :for={year <- @schnipo_titles}>
+                🏆 <.link navigate={~p"/schnipo"} class="link">{year}</.link>
+              </li>
+            </ul>
           </div>
         </div>
 

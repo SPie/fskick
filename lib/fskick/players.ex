@@ -19,6 +19,7 @@ defmodule Fskick.Players do
   alias Fskick.Players.PlayerForm
   alias Fskick.Players.PlayerStat
   alias Fskick.Repo
+  alias Fskick.Seasons
   alias Fskick.Users.Commands.ChangeUser
   alias Fskick.Users.Scope
   alias Fskick.Users.User
@@ -202,6 +203,25 @@ defmodule Fskick.Players do
     |> Enum.map(&derive(&1, total_games, max_games))
     |> Enum.sort_by(&sort_key(&1, sort), :desc)
     |> assign_positions(sort)
+  end
+
+  @doc """
+  Returns the seasons the player finished first in, newest first.
+
+  "First" is position 1 of `list_player_stats/1` for the season, so players
+  tied at the top all win. The active season is excluded because it is still
+  undecided, as are seasons without games.
+  """
+  def list_season_titles(player_id) when is_binary(player_id) do
+    Seasons.list_seasons()
+    |> Enum.reject(& &1.active)
+    |> Enum.filter(&(Games.season_game_count(&1.id) > 0))
+    |> Enum.filter(fn season ->
+      [season_id: season.id]
+      |> list_player_stats()
+      |> Enum.any?(&(&1.player_id == player_id and &1.position == 1))
+    end)
+    |> Enum.reverse()
   end
 
   @doc """
