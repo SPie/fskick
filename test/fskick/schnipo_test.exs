@@ -98,4 +98,86 @@ defmodule Fskick.SchnipoTest do
       assert {bob_id, alice_id, bob_id2} == {bob.id, alice.id, bob.id}
     end
   end
+
+  describe "update_winners/4" do
+    setup %{scope: scope, alice: alice, bob: bob} do
+      year = unique_year()
+      {:ok, _} = Schnipo.record_winners(scope, attrs(year, [alice.id]))
+      %{year: year, entry: Schnipo.get_winners_for_edit(year), bob: bob}
+    end
+
+    defp winner_ids(year) do
+      year |> Schnipo.get_winners_for_edit() |> Map.fetch!(:players) |> Enum.map(& &1.id)
+    end
+
+    test "changes the date", %{scope: scope, year: year, entry: entry, alice: alice} do
+      assert {:ok, _} =
+               Schnipo.update_winners(scope, entry, %{
+                 "won_on" => "#{year}-12-01",
+                 "player_ids" => [alice.id]
+               })
+
+      assert Repo.get(Fskick.Schnipo.Winners, year).won_on == Date.new!(year, 12, 1)
+      assert winner_ids(year) == [alice.id]
+    end
+
+    test "adds and removes winners", ctx do
+      %{scope: scope, year: year, entry: entry, bob: bob} = ctx
+
+      assert {:ok, _} = Schnipo.update_winners(scope, entry, attrs(year, [bob.id]))
+
+      assert winner_ids(year) == [bob.id]
+      assert Repo.get(Fskick.Schnipo.Winners, year).won_on == Date.new!(year, 12, 24)
+    end
+
+    test "dispatches nothing when nothing changed", ctx do
+      %{scope: scope, year: year, entry: entry, alice: alice} = ctx
+
+      assert {:ok, :unchanged} = Schnipo.update_winners(scope, entry, attrs(year, [alice.id]))
+    end
+
+    test "rejects another year, the future, unknown players and no winners", ctx do
+      %{scope: scope, year: year, entry: entry, alice: alice} = ctx
+
+      assert {:error, changeset} =
+               Schnipo.update_winners(scope, entry, %{
+                 "won_on" => "#{year + 1}-01-01",
+                 "player_ids" => [alice.id]
+               })
+
+      assert "must be in #{year}" in errors_on(changeset).won_on
+
+      assert {:error, changeset} =
+               Schnipo.update_winners(
+                 scope,
+                 entry,
+                 attrs(year, [alice.id]),
+                 Date.new!(year, 1, 1)
+               )
+
+      assert "can't be in the future" in errors_on(changeset).won_on
+
+      assert {:error, changeset} =
+               Schnipo.update_winners(scope, entry, attrs(year, [Ecto.UUID.generate()]))
+
+      assert "contains unknown players" in errors_on(changeset).player_ids
+
+      assert {:error, changeset} = Schnipo.update_winners(scope, entry, attrs(year, []))
+      assert "needs at least one player" in errors_on(changeset).player_ids
+
+      assert winner_ids(year) == [alice.id]
+    end
+  end
+
+  describe "get_winners_for_edit/1" do
+    test "finds an entry by integer or string year, nil otherwise", %{alice: alice} do
+      year = unique_year()
+      schnipo_fixture(year, [alice.id])
+
+      assert %{year: ^year} = Schnipo.get_winners_for_edit(year)
+      assert %{year: ^year} = Schnipo.get_winners_for_edit("#{year}")
+      assert Schnipo.get_winners_for_edit("abc") == nil
+      assert Schnipo.get_winners_for_edit(year + 5000) == nil
+    end
+  end
 end
