@@ -174,33 +174,22 @@ defmodule Fskick.Schnipo do
   end
 
   @doc """
-  Delete a year's entry on behalf of the user in `scope`, who is stored as
-  `deleted_by` on `SchnipoEntryDeleted`. The year can be recorded again.
+  Delete the entry of `year` on behalf of the user in `scope`, who is stored
+  as `deleted_by` on `SchnipoEntryDeleted`. The year can be recorded again.
 
-  `entry` is the entry as loaded by `get_winners_for_edit/1`. Returns once
-  the entry and all its winner rows are gone from the read model:
+  Returns once the entry is gone from the read model; its winner rows go in
+  the same transaction:
   - `{:ok, :deleted}` on success
-  - `{:error, :not_found}` if the entry was already deleted
+  - `{:error, :not_found}` if there is no such entry (or it was already deleted)
   - `{:error, :projection_timeout}` if the read model does not catch up in time
   - `{:error, reason}` for dispatch failures
   """
-  def delete_entry(%Scope{user: %{id: deleted_by}}, %Winners{players: players} = entry)
-      when is_list(players) do
-    with {:ok, command} <- DeleteSchnipoEntry.new(entry, deleted_by),
+  def delete_entry(%Scope{user: %{id: deleted_by}}, year) when is_integer(year) do
+    with {:ok, command} <- DeleteSchnipoEntry.new(year, deleted_by),
          :ok <- App.dispatch(command),
-         :ok <- Projection.await_absence(Winners, entry.year),
-         :ok <- await_winners_gone(entry) do
+         :ok <- Projection.await_absence(Winners, year) do
       {:ok, :deleted}
     end
-  end
-
-  defp await_winners_gone(%Winners{players: players, year: year}) do
-    Enum.reduce_while(players, :ok, fn %Player{id: player_id}, :ok ->
-      case Projection.await_absence_by(WinnerPlayer, year: year, player_id: player_id) do
-        :ok -> {:cont, :ok}
-        error -> {:halt, error}
-      end
-    end)
   end
 
   @doc """

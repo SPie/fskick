@@ -100,7 +100,7 @@ defmodule FskickWeb.GameEditLive do
   def handle_event("delete", _params, socket) do
     %{game: game, current_scope: scope} = socket.assigns
 
-    case Games.delete_game(scope, game) do
+    case Games.delete_game(scope, game.id) do
       {:ok, :deleted} ->
         {:noreply,
          socket |> put_flash(:info, "Game deleted.") |> push_navigate(to: back_path(game))}

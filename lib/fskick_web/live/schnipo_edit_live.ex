@@ -85,7 +85,7 @@ defmodule FskickWeb.SchnipoEditLive do
   def handle_event("delete", _params, socket) do
     %{entry: entry, current_scope: scope} = socket.assigns
 
-    case Schnipo.delete_entry(scope, entry) do
+    case Schnipo.delete_entry(scope, entry.year) do
       {:ok, :deleted} ->
         {:noreply,
          socket

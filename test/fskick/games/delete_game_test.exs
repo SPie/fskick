@@ -37,7 +37,7 @@ defmodule Fskick.Games.DeleteGameTest do
 
     assert games_of(season, alice) == 1
 
-    assert {:ok, :deleted} = Games.delete_game(scope, game)
+    assert {:ok, :deleted} = Games.delete_game(scope, game.id)
 
     assert Repo.get(Game, game.id) == nil
     assert Repo.all(from r in PlayerResult, where: r.game_id == ^game.id) == []
@@ -54,7 +54,7 @@ defmodule Fskick.Games.DeleteGameTest do
   end
 
   test "reports a game that is already deleted", %{scope: scope, game: game} do
-    assert {:ok, :deleted} = Games.delete_game(scope, game)
-    assert {:error, :not_found} = Games.delete_game(scope, game)
+    assert {:ok, :deleted} = Games.delete_game(scope, game.id)
+    assert {:error, :not_found} = Games.delete_game(scope, game.id)
   end
 end
