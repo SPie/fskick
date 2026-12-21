@@ -7,7 +7,8 @@ defmodule FskickWeb.SchnipoEditLive do
   `FskickWeb.Components.PlayerPicker` that starts with the entry's current
   players, whose ids are kept in `@ids` and merged into the form params on
   every validation. Saving dispatches one `ChangeSchnipoEntry` command through
-  `Fskick.Schnipo.update_winners/4`.
+  `Fskick.Schnipo.update_winners/4`. The page also deletes the entry, after an
+  inline confirmation (`Fskick.Schnipo.delete_entry/2`).
   """
 
   use FskickWeb, :live_view
@@ -31,6 +32,7 @@ defmodule FskickWeb.SchnipoEditLive do
            params: %{"won_on" => Date.to_iso8601(entry.won_on)},
            ids: Enum.map(entry.players, & &1.id),
            submitted: false,
+           confirm_delete: false,
            form: to_form(Schnipo.change_winners(entry), as: :schnipo)
          )}
     end
@@ -67,6 +69,46 @@ defmodule FskickWeb.SchnipoEditLive do
       {:error, _reason} ->
         {:noreply,
          put_flash(socket, :error, "The winners could not be updated. Please try again.")}
+    end
+  end
+
+  def handle_event("ask_delete", _params, socket) do
+    {:noreply, assign(socket, :confirm_delete, true)}
+  end
+
+  def handle_event("cancel_delete", _params, socket) do
+    {:noreply, assign(socket, :confirm_delete, false)}
+  end
+
+  def handle_event("delete", _params, socket) do
+    %{entry: entry, current_scope: scope} = socket.assigns
+
+    case Schnipo.delete_entry(scope, entry) do
+      {:ok, :deleted} ->
+        {:noreply,
+         socket
+         |> put_flash(:info, "Schnipo entry deleted.")
+         |> push_navigate(to: ~p"/schnipo")}
+
+      # Deleted by someone else in the meantime.
+      {:error, :not_found} ->
+        {:noreply,
+         socket
+         |> put_flash(:error, "Schnipo entry not found.")
+         |> push_navigate(to: ~p"/schnipo")}
+
+      # The events are stored; only the read model has not caught up yet.
+      {:error, :projection_timeout} ->
+        {:noreply,
+         socket
+         |> put_flash(:info, "Schnipo entry deleted, it may take a moment to show.")
+         |> push_navigate(to: ~p"/schnipo")}
+
+      {:error, _reason} ->
+        {:noreply,
+         socket
+         |> assign(:confirm_delete, false)
+         |> put_flash(:error, "The entry could not be deleted. Please try again.")}
     end
   end
 
@@ -129,6 +171,33 @@ defmodule FskickWeb.SchnipoEditLive do
             <.button variant="link" navigate={~p"/schnipo"}>Cancel</.button>
           </div>
         </.form>
+
+        <section id="delete-schnipo-section" class="mt-10 border-t border-gray-500 pt-4">
+          <.button
+            :if={!@confirm_delete}
+            id="delete-schnipo"
+            variant="link"
+            class="inline-block rounded-md px-3 py-1 text-error shadow-[0_0_4px_rgb(0_0_0/0.6)]"
+            phx-click="ask_delete"
+          >
+            <.icon name="hero-trash" class="size-4" /> Delete Schnipo entry
+          </.button>
+          <div :if={@confirm_delete} id="confirm-delete" class="flex flex-col gap-3">
+            <p class="text-error">Delete this Schnipo entry? This cannot be undone.</p>
+            <div class="flex gap-2">
+              <.button
+                id="confirm-delete-button"
+                variant="link"
+                class="inline-block rounded-md px-3 py-1 font-semibold text-error shadow-[0_0_4px_rgb(0_0_0/0.6)]"
+                phx-click="delete"
+                phx-disable-with="Deleting..."
+              >
+                Yes, delete
+              </.button>
+              <.button id="cancel-delete" variant="link" phx-click="cancel_delete">Cancel</.button>
+            </div>
+          </div>
+        </section>
       </div>
     </Layouts.app>
     """

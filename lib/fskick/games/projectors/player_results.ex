@@ -1,7 +1,8 @@
 defmodule Fskick.Games.Projectors.PlayerResults do
   @moduledoc """
   Projects the game events (`GameCreated`, `PlayerAddedToGame` and the
-  edits `GameOutcomeChanged`, `GameRescheduled`, `PlayerRemovedFromGame`)
+  edits `GameOutcomeChanged`, `GameRescheduled`, `PlayerRemovedFromGame`,
+  and `GameDeleted`, which removes all of a game's rows)
   into the `player_results` read model — one row per (player, game) carrying the
   player's outcome and the game's `played_at`. Backs `Fskick.Streaks`
   (last-N circles, longest winning/losing streak, current ongoing
@@ -29,6 +30,7 @@ defmodule Fskick.Games.Projectors.PlayerResults do
   import Ecto.Query, only: [from: 2]
 
   alias Fskick.Games.Events.GameCreated
+  alias Fskick.Games.Events.GameDeleted
   alias Fskick.Games.Events.GameOutcomeChanged
   alias Fskick.Games.Events.GameRescheduled
   alias Fskick.Games.Events.PlayerAddedToGame
@@ -103,6 +105,14 @@ defmodule Fskick.Games.Projectors.PlayerResults do
           r.game_id == ^event.game_id and r.player_id == ^event.player_id and
             r.team == ^team_column(team_tag(event.team))
       )
+    )
+  end)
+
+  project(%GameDeleted{} = event, _metadata, fn multi ->
+    Ecto.Multi.delete_all(
+      multi,
+      :player_results,
+      from(r in PlayerResult, where: r.game_id == ^event.game_id)
     )
   end)
 

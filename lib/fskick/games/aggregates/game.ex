@@ -24,13 +24,19 @@ defmodule Fskick.Games.Aggregates.Game do
   projectors give the same rows whatever order they arrive in. A player
   moved to the other team is a removal from one team plus an addition to the
   other.
+
+  `DeleteGame` emits `GameDeleted`, which resets the state to an empty
+  `%Game{}`: a deleted game answers every later command like one that never
+  existed (`{:error, :not_found}`).
   """
 
   alias Fskick.Games.Aggregates.Game
   alias Fskick.Games.Commands.AddPlayerToGame
   alias Fskick.Games.Commands.ChangeGame
   alias Fskick.Games.Commands.CreateGame
+  alias Fskick.Games.Commands.DeleteGame
   alias Fskick.Games.Events.GameCreated
+  alias Fskick.Games.Events.GameDeleted
   alias Fskick.Games.Events.GameOutcomeChanged
   alias Fskick.Games.Events.GameRescheduled
   alias Fskick.Games.Events.PlayerAddedToGame
@@ -74,6 +80,14 @@ defmodule Fskick.Games.Aggregates.Game do
       played_at: state.played_at,
       outcome: state.outcome
     }
+  end
+
+  def execute(%Game{game_id: nil}, %DeleteGame{}) do
+    {:error, :not_found}
+  end
+
+  def execute(%Game{}, %DeleteGame{} = command) do
+    %GameDeleted{game_id: command.game_id, deleted_by: command.deleted_by}
   end
 
   def execute(%Game{game_id: nil}, %ChangeGame{}) do
@@ -161,6 +175,8 @@ defmodule Fskick.Games.Aggregates.Game do
     {:ok, datetime, _offset} = DateTime.from_iso8601(value)
     datetime
   end
+
+  def apply(%Game{}, %GameDeleted{}), do: %Game{}
 
   def apply(%Game{} = state, %GameOutcomeChanged{outcome: outcome}) do
     %Game{state | outcome: outcome}

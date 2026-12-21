@@ -17,6 +17,7 @@ defmodule Fskick.Games do
   alias Fskick.Games.Commands.AddPlayerToGame
   alias Fskick.Games.Commands.ChangeGame
   alias Fskick.Games.Commands.CreateGame
+  alias Fskick.Games.Commands.DeleteGame
   alias Fskick.Games.Game
   alias Fskick.Games.GameForm
   alias Fskick.Games.PlayerResult
@@ -362,6 +363,40 @@ defmodule Fskick.Games do
   end
 
   defp same_instant?(left, right), do: DateTime.compare(left, right) == :eq
+
+  @doc """
+  Delete a game on behalf of the user in `scope`, who is stored as
+  `deleted_by` on `GameDeleted`. The game no longer counts for standings,
+  streaks or game counts.
+
+  `game` is the game as loaded by `get_game_for_edit/1`. Returns once the
+  game row and every roster row are gone from the read model:
+  - `{:ok, :deleted}` on success
+  - `{:error, :not_found}` if the game was already deleted
+  - `{:error, :projection_timeout}` if the read model does not catch up in time
+  - `{:error, reason}` for dispatch failures
+  """
+  def delete_game(%Scope{user: %{id: deleted_by}}, %Game{player_results: results} = game)
+      when is_list(results) do
+    with {:ok, command} <- DeleteGame.new(game, deleted_by),
+         :ok <- App.dispatch(command),
+         :ok <- Projection.await_absence(Game, game.id) do
+      await_roster_gone(game)
+    end
+  end
+
+  defp await_roster_gone(%Game{player_results: results} = game) do
+    Enum.reduce_while(results, :ok, fn %PlayerResult{player_id: player_id}, :ok ->
+      case Projection.await_absence_by(PlayerResult, player_id: player_id, game_id: game.id) do
+        :ok -> {:cont, :ok}
+        error -> {:halt, error}
+      end
+    end)
+    |> case do
+      :ok -> {:ok, :deleted}
+      error -> error
+    end
+  end
 
   # A draw counts as a win for both teams.
   defp won?(:draw, _team), do: true

@@ -14,6 +14,7 @@ defmodule Fskick.Schnipo.Projectors.Winners do
 
   import Ecto.Query, only: [from: 2]
 
+  alias Fskick.Schnipo.Events.SchnipoEntryDeleted
   alias Fskick.Schnipo.Events.WinnerAdded
   alias Fskick.Schnipo.Events.WinnerRemoved
   alias Fskick.Schnipo.Events.WinnersRecorded
@@ -63,6 +64,14 @@ defmodule Fskick.Schnipo.Projectors.Winners do
       :player,
       from(p in WinnerPlayer, where: p.year == ^event.year and p.player_id == ^event.player_id)
     )
+  end)
+
+  # Deletes the year's row and all its winner rows; the year can be recorded
+  # again afterwards.
+  project(%SchnipoEntryDeleted{} = event, _metadata, fn multi ->
+    multi
+    |> Ecto.Multi.delete_all(:winners, from(w in Winners, where: w.year == ^event.year))
+    |> Ecto.Multi.delete_all(:players, from(p in WinnerPlayer, where: p.year == ^event.year))
   end)
 
   defp coerce_date(%Date{} = date), do: date

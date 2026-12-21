@@ -5,8 +5,8 @@ defmodule Fskick.Schnipo do
   This is deliberately separate from games — nothing here touches
   `player_results`, standings or streaks. Winners are entered through
   `Fskick.Schnipo.WinnersForm` and recorded once per year; an entry's date
-  (within its year) and winners can be changed afterwards, but there is no
-  delete.
+  (within its year) and winners can be changed afterwards, and an
+  entry can be deleted.
   """
 
   import Ecto.Query, only: [from: 2]
@@ -16,6 +16,7 @@ defmodule Fskick.Schnipo do
   alias Fskick.Players.Player
   alias Fskick.Repo
   alias Fskick.Schnipo.Commands.ChangeSchnipoEntry
+  alias Fskick.Schnipo.Commands.DeleteSchnipoEntry
   alias Fskick.Schnipo.WinnerPlayer
   alias Fskick.Schnipo.Winners
   alias Fskick.Schnipo.WinnersForm
@@ -165,6 +166,36 @@ defmodule Fskick.Schnipo do
     |> Enum.map(& &1.id)
     |> Enum.reject(&(&1 in command.player_ids))
     |> Enum.reduce_while(:ok, fn player_id, :ok ->
+      case Projection.await_absence_by(WinnerPlayer, year: year, player_id: player_id) do
+        :ok -> {:cont, :ok}
+        error -> {:halt, error}
+      end
+    end)
+  end
+
+  @doc """
+  Delete a year's entry on behalf of the user in `scope`, who is stored as
+  `deleted_by` on `SchnipoEntryDeleted`. The year can be recorded again.
+
+  `entry` is the entry as loaded by `get_winners_for_edit/1`. Returns once
+  the entry and all its winner rows are gone from the read model:
+  - `{:ok, :deleted}` on success
+  - `{:error, :not_found}` if the entry was already deleted
+  - `{:error, :projection_timeout}` if the read model does not catch up in time
+  - `{:error, reason}` for dispatch failures
+  """
+  def delete_entry(%Scope{user: %{id: deleted_by}}, %Winners{players: players} = entry)
+      when is_list(players) do
+    with {:ok, command} <- DeleteSchnipoEntry.new(entry, deleted_by),
+         :ok <- App.dispatch(command),
+         :ok <- Projection.await_absence(Winners, entry.year),
+         :ok <- await_winners_gone(entry) do
+      {:ok, :deleted}
+    end
+  end
+
+  defp await_winners_gone(%Winners{players: players, year: year}) do
+    Enum.reduce_while(players, :ok, fn %Player{id: player_id}, :ok ->
       case Projection.await_absence_by(WinnerPlayer, year: year, player_id: player_id) do
         :ok -> {:cont, :ok}
         error -> {:halt, error}

@@ -3,7 +3,9 @@ defmodule Fskick.Schnipo.Aggregates.WinnersTest do
 
   alias Fskick.Schnipo.Aggregates.Winners
   alias Fskick.Schnipo.Commands.ChangeSchnipoEntry
+  alias Fskick.Schnipo.Commands.DeleteSchnipoEntry
   alias Fskick.Schnipo.Commands.RecordWinners
+  alias Fskick.Schnipo.Events.SchnipoEntryDeleted
   alias Fskick.Schnipo.Events.WinnerAdded
   alias Fskick.Schnipo.Events.WinnerRemoved
   alias Fskick.Schnipo.Events.WinnersRecorded
@@ -29,6 +31,27 @@ defmodule Fskick.Schnipo.Aggregates.WinnersTest do
     state = Winners.apply(%Winners{}, Winners.execute(%Winners{}, @command))
 
     assert {:error, :already_created} = Winners.execute(state, @command)
+  end
+
+  describe "DeleteSchnipoEntry" do
+    test "emits SchnipoEntryDeleted for an existing entry" do
+      state = Winners.apply(%Winners{}, Winners.execute(%Winners{}, @command))
+
+      assert %SchnipoEntryDeleted{year: 2025, deleted_by: "u"} =
+               Winners.execute(state, %DeleteSchnipoEntry{year: 2025, deleted_by: "u"})
+    end
+
+    test "rejects a year without an entry" do
+      assert {:error, :not_found} = Winners.execute(%Winners{}, %DeleteSchnipoEntry{year: 2025})
+    end
+
+    test "frees the year to be recorded again" do
+      state = Winners.apply(%Winners{}, Winners.execute(%Winners{}, @command))
+      deleted = Winners.apply(state, %SchnipoEntryDeleted{year: 2025})
+
+      assert deleted == %Winners{}
+      assert %WinnersRecorded{} = Winners.execute(deleted, @command)
+    end
   end
 
   describe "ChangeSchnipoEntry" do

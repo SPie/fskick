@@ -5,11 +5,47 @@ defmodule Fskick.Games.Aggregates.GameTest do
   alias Fskick.Games.Commands.AddPlayerToGame
   alias Fskick.Games.Commands.ChangeGame
   alias Fskick.Games.Commands.CreateGame
+  alias Fskick.Games.Commands.DeleteGame
   alias Fskick.Games.Events.GameCreated
+  alias Fskick.Games.Events.GameDeleted
   alias Fskick.Games.Events.GameOutcomeChanged
   alias Fskick.Games.Events.GameRescheduled
   alias Fskick.Games.Events.PlayerAddedToGame
   alias Fskick.Games.Events.PlayerRemovedFromGame
+
+  describe "execute/2 with DeleteGame" do
+    setup do
+      created = %GameCreated{
+        game_id: "g",
+        season_id: "s",
+        played_at: ~U[2026-03-01 12:00:00Z],
+        team_a: ["a"],
+        team_b: ["b"],
+        outcome: "team_a_won"
+      }
+
+      %{state: Game.apply(%Game{}, created)}
+    end
+
+    test "emits GameDeleted for an existing game", %{state: state} do
+      assert %GameDeleted{game_id: "g", deleted_by: "u"} =
+               Game.execute(state, %DeleteGame{game_id: "g", deleted_by: "u"})
+    end
+
+    test "rejects a game that never existed" do
+      assert {:error, :not_found} = Game.execute(%Game{}, %DeleteGame{game_id: "g"})
+    end
+
+    test "treats a deleted game like one that never existed", %{state: state} do
+      deleted = Game.apply(state, %GameDeleted{game_id: "g"})
+
+      assert deleted == %Game{}
+      assert {:error, :not_found} = Game.execute(deleted, %DeleteGame{game_id: "g"})
+
+      assert {:error, :not_found} =
+               Game.execute(deleted, %AddPlayerToGame{game_id: "g", player_id: "c", team: :team_a})
+    end
+  end
 
   describe "execute/2 with CreateGame" do
     test "emits GameCreated when aggregate is uninitialised" do
