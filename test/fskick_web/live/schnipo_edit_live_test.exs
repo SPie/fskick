@@ -43,6 +43,28 @@ defmodule FskickWeb.SchnipoEditLiveTest do
       assert has_element?(view, "#winners-players li", alice.name)
     end
 
+    test "asks for confirmation, and cancelling keeps the entry", %{conn: conn, year: year} do
+      {:ok, view, _html} = live(conn, ~p"/schnipo/#{year}/edit")
+
+      refute has_element?(view, "#confirm-delete")
+      view |> element("#delete-schnipo") |> render_click()
+      assert has_element?(view, "#confirm-delete")
+
+      view |> element("#cancel-delete") |> render_click()
+      refute has_element?(view, "#confirm-delete")
+      assert Repo.get(Winners, year)
+    end
+
+    test "deletes the entry after confirmation", %{conn: conn, year: year} do
+      {:ok, view, _html} = live(conn, ~p"/schnipo/#{year}/edit")
+
+      view |> element("#delete-schnipo") |> render_click()
+      view |> element("#confirm-delete-button") |> render_click()
+
+      assert_redirect(view, ~p"/schnipo")
+      assert Repo.get(Winners, year) == nil
+    end
+
     test "changes the date", %{conn: conn, year: year, alice: alice} do
       {:ok, view, _html} = live(conn, ~p"/schnipo/#{year}/edit")
 

@@ -5,8 +5,8 @@ defmodule Fskick.Schnipo do
   This is deliberately separate from games — nothing here touches
   `player_results`, standings or streaks. Winners are entered through
   `Fskick.Schnipo.WinnersForm` and recorded once per year; an entry's date
-  (within its year) and winners can be changed afterwards, but there is no
-  delete.
+  (within its year) and winners can be changed afterwards, and an
+  entry can be deleted.
   """
 
   import Ecto.Query, only: [from: 2]
@@ -16,6 +16,7 @@ defmodule Fskick.Schnipo do
   alias Fskick.Players.Player
   alias Fskick.Repo
   alias Fskick.Schnipo.Commands.ChangeSchnipoEntry
+  alias Fskick.Schnipo.Commands.DeleteSchnipoEntry
   alias Fskick.Schnipo.WinnerPlayer
   alias Fskick.Schnipo.Winners
   alias Fskick.Schnipo.WinnersForm
@@ -170,6 +171,25 @@ defmodule Fskick.Schnipo do
         error -> {:halt, error}
       end
     end)
+  end
+
+  @doc """
+  Delete the entry of `year` on behalf of the user in `scope`, who is stored
+  as `deleted_by` on `SchnipoEntryDeleted`. The year can be recorded again.
+
+  Returns once the entry is gone from the read model; its winner rows go in
+  the same transaction:
+  - `{:ok, :deleted}` on success
+  - `{:error, :not_found}` if there is no such entry (or it was already deleted)
+  - `{:error, :projection_timeout}` if the read model does not catch up in time
+  - `{:error, reason}` for dispatch failures
+  """
+  def delete_entry(%Scope{user: %{id: deleted_by}}, year) when is_integer(year) do
+    with {:ok, command} <- DeleteSchnipoEntry.new(year, deleted_by),
+         :ok <- App.dispatch(command),
+         :ok <- Projection.await_absence(Winners, year) do
+      {:ok, :deleted}
+    end
   end
 
   @doc """

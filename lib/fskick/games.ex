@@ -17,6 +17,7 @@ defmodule Fskick.Games do
   alias Fskick.Games.Commands.AddPlayerToGame
   alias Fskick.Games.Commands.ChangeGame
   alias Fskick.Games.Commands.CreateGame
+  alias Fskick.Games.Commands.DeleteGame
   alias Fskick.Games.Game
   alias Fskick.Games.GameForm
   alias Fskick.Games.PlayerResult
@@ -362,6 +363,27 @@ defmodule Fskick.Games do
   end
 
   defp same_instant?(left, right), do: DateTime.compare(left, right) == :eq
+
+  @doc """
+  Delete the game `game_id` on behalf of the user in `scope`, who is stored
+  as `deleted_by` on `GameDeleted`. The game no longer counts for standings,
+  streaks or game counts.
+
+  Returns once the game row and every roster row are gone from the read
+  model:
+  - `{:ok, :deleted}` on success
+  - `{:error, :not_found}` if there is no such game (or it was already deleted)
+  - `{:error, :projection_timeout}` if the read model does not catch up in time
+  - `{:error, reason}` for dispatch failures
+  """
+  def delete_game(%Scope{user: %{id: deleted_by}}, game_id) when is_binary(game_id) do
+    with {:ok, command} <- DeleteGame.new(game_id, deleted_by),
+         :ok <- App.dispatch(command),
+         :ok <- Projection.await_absence(Game, game_id),
+         :ok <- Projection.await_none(PlayerResult, game_id: game_id) do
+      {:ok, :deleted}
+    end
+  end
 
   # A draw counts as a win for both teams.
   defp won?(:draw, _team), do: true

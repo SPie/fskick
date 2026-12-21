@@ -12,6 +12,8 @@ defmodule Fskick.CQRS.Projection do
   has *removed* the row, for commands whose projection deletes it.
   """
 
+  import Ecto.Query, only: [from: 2]
+
   alias Fskick.Repo
 
   @default_wait_ms 5_000
@@ -85,6 +87,23 @@ defmodule Fskick.CQRS.Projection do
     poll(fn -> Repo.get_by(schema, clauses) end, opts, fn
       nil -> {:halt, :ok}
       _struct -> :retry
+    end)
+  end
+
+  @doc """
+  Poll the read model until no row of `schema` matches the `clauses` (a
+  keyword list of field values), or the timeout elapses — for projections
+  that delete a whole set of rows, such as all rows of one game.
+
+  Takes the same `:timeout` option as `await_absence/3`. Returns `:ok` or
+  `{:error, :projection_timeout}`.
+  """
+  def await_none(schema, clauses, opts \\ []) do
+    query = from(r in schema, where: ^clauses)
+
+    poll(fn -> Repo.exists?(query) end, opts, fn
+      false -> {:halt, :ok}
+      true -> :retry
     end)
   end
 

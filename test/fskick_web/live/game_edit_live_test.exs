@@ -99,6 +99,33 @@ defmodule FskickWeb.GameEditLiveTest do
       assert result(carol, game).team == "b"
     end
 
+    test "asks for confirmation, and cancelling keeps the game", ctx do
+      %{conn: conn, game: game} = ctx
+      {:ok, view, _html} = live(conn, ~p"/games/#{game.game_id}/edit")
+
+      refute has_element?(view, "#confirm-delete")
+      view |> element("#delete-game") |> render_click()
+      assert has_element?(view, "#confirm-delete")
+      refute has_element?(view, "#delete-game")
+
+      view |> element("#cancel-delete") |> render_click()
+      refute has_element?(view, "#confirm-delete")
+      assert has_element?(view, "#delete-game")
+      assert Repo.get(Games.Game, game.game_id)
+    end
+
+    test "deletes the game after confirmation", ctx do
+      %{conn: conn, game: game, alice: alice} = ctx
+      {:ok, view, _html} = live(conn, ~p"/games/#{game.game_id}/edit")
+
+      view |> element("#delete-game") |> render_click()
+      view |> element("#confirm-delete-button") |> render_click()
+
+      assert_redirect(view, ~p"/games?season=#{game.season_id}")
+      assert Repo.get(Games.Game, game.game_id) == nil
+      assert result(alice, game) == nil
+    end
+
     test "moves a player to the other team", ctx do
       %{conn: conn, game: game, bob: bob} = ctx
       {:ok, view, _html} = live(conn, ~p"/games/#{game.game_id}/edit")

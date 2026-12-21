@@ -9,11 +9,13 @@ defmodule FskickWeb.GameEditLive do
   players, whose ids are kept in `@ids` and merged into the form params on
   every validation. Saving dispatches one `ChangeGame` command through
   `Fskick.Games.update_game/4`, so the outcome, date and roster change
-  together.
+  together. The page also deletes the game, after an inline confirmation
+  (`Fskick.Games.delete_game/2`).
   """
 
   use FskickWeb, :live_view
 
+  import FskickWeb.Components.DeleteConfirm
   import FskickWeb.Components.GameFields
 
   alias Fskick.Games
@@ -48,6 +50,7 @@ defmodule FskickWeb.GameEditLive do
            },
            ids: Map.new(players, fn {team, list} -> {team, Enum.map(list, & &1.id)} end),
            submitted: false,
+           confirm_delete: false,
            form: to_form(Games.change_game(game), as: :game)
          )}
     end
@@ -83,6 +86,42 @@ defmodule FskickWeb.GameEditLive do
 
       {:error, _reason} ->
         {:noreply, put_flash(socket, :error, "The game could not be updated. Please try again.")}
+    end
+  end
+
+  def handle_event("ask_delete", _params, socket) do
+    {:noreply, assign(socket, :confirm_delete, true)}
+  end
+
+  def handle_event("cancel_delete", _params, socket) do
+    {:noreply, assign(socket, :confirm_delete, false)}
+  end
+
+  def handle_event("delete", _params, socket) do
+    %{game: game, current_scope: scope} = socket.assigns
+
+    case Games.delete_game(scope, game.id) do
+      {:ok, :deleted} ->
+        {:noreply,
+         socket |> put_flash(:info, "Game deleted.") |> push_navigate(to: back_path(game))}
+
+      # Deleted by someone else in the meantime.
+      {:error, :not_found} ->
+        {:noreply,
+         socket |> put_flash(:error, "Game not found.") |> push_navigate(to: back_path(game))}
+
+      # The events are stored; only the read model has not caught up yet.
+      {:error, :projection_timeout} ->
+        {:noreply,
+         socket
+         |> put_flash(:info, "Game deleted, it may take a moment to show.")
+         |> push_navigate(to: back_path(game))}
+
+      {:error, _reason} ->
+        {:noreply,
+         socket
+         |> assign(:confirm_delete, false)
+         |> put_flash(:error, "The game could not be deleted. Please try again.")}
     end
   end
 
@@ -135,6 +174,8 @@ defmodule FskickWeb.GameEditLive do
             <.button variant="link" navigate={back_path(@game)}>Cancel</.button>
           </div>
         </.form>
+
+        <.delete_confirm id="game" noun="game" confirming={@confirm_delete} />
       </div>
     </Layouts.app>
     """
